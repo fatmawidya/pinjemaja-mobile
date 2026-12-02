@@ -1,0 +1,282 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:pinjem_aja_mobile/features/search/models/search_filter.dart';
+import 'package:pinjem_aja_mobile/features/search/models/search_item.dart';
+import 'package:pinjem_aja_mobile/features/search/screens/search_screen.dart';
+import 'package:pinjem_aja_mobile/features/search/services/search_service.dart';
+
+void main() {
+  group('SearchFilter & SearchItem models', () {
+    test('toQueryParameters membangun query sesuai spesifikasi DRF', () {
+      const filter = SearchFilter(
+        query: 'Switch',
+        categories: ['game', 'elektronik'],
+        locations: ['Jakarta Selatan'],
+        customLocation: 'Depok',
+        nearbyOnly: true,
+        conditions: ['baik'],
+        minPrice: 10000,
+        maxPrice: 50000,
+        sort: 'price_asc',
+      );
+
+      final params = filter.toQueryParameters();
+      expect(params['q'], 'Switch');
+      expect(params['category'], 'game,elektronik');
+      expect(params['location'], 'Jakarta Selatan,Depok');
+      expect(params['nearby'], '1');
+      expect(params['condition'], 'baik');
+      expect(params['min_price'], '10000');
+      expect(params['max_price'], '50000');
+      expect(params['sort'], 'price_asc');
+      expect(filter.activeFilterCount, 8);
+      expect(filter.resetAll().hasAnyFilter, isFalse);
+    });
+
+    test('SearchItem.fromJson memparsing data publik dan fallback rupiah', () {
+      final item = SearchItem.fromJson({
+        'id': '123e4567-e89b-12d3-a456-426614174000',
+        'name': 'Nintendo Switch OLED',
+        'description': 'Lengkap dengan dock',
+        'category': 'game',
+        'category_display': 'Game',
+        'price': 30000,
+        'location': 'Jakarta Selatan',
+        'condition': 'baik',
+        'condition_display': 'Baik',
+        'status': 'tersedia',
+      });
+
+      expect(item.formattedPrice, 'Rp30.000');
+      expect(item.statusDisplay, 'Tersedia');
+      expect(item.isAvailable, isTrue);
+    });
+  });
+
+  group('SearchService', () {
+    test('searchItems dan fetchFilterOptions memparsing JSON DRF', () async {
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/search/locations/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'locations': ['Bandung', 'Jakarta Selatan'],
+              'user_city': 'Jakarta Selatan',
+              'categories': [
+                {'code': 'game', 'label': 'Game'},
+              ],
+              'conditions': [
+                {'code': 'baik', 'label': 'Baik'},
+              ],
+            }),
+            200,
+          );
+        }
+
+        if (request.url.path == '/api/search/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': 1,
+              'user_city': 'Jakarta Selatan',
+              'items': [
+                {
+                  'id': 'abc-1',
+                  'name': 'Nintendo Switch OLED',
+                  'description': 'Konsol mulus',
+                  'category': 'game',
+                  'category_display': 'Game',
+                  'price': 30000,
+                  'formatted_price': 'Rp30.000',
+                  'location': 'Jakarta Selatan',
+                  'condition': 'baik',
+                  'condition_display': 'Baik',
+                  'status': 'tersedia',
+                  'status_display': 'Tersedia',
+                  'is_available': true,
+                  'image_url': '/media/items/switch.jpg',
+                  'owner_username': 'celine',
+                },
+              ],
+              'history': [
+                {'id': 1, 'keyword': 'switch'},
+              ],
+            }),
+            200,
+          );
+        }
+
+        return http.Response('{}', 404);
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      final options = await service.fetchFilterOptions();
+      expect(options.locations, contains('Jakarta Selatan'));
+      expect(options.userCity, 'Jakarta Selatan');
+
+      final result = await service.searchItems(const SearchFilter(query: 'switch'));
+      expect(result.count, 1);
+      expect(result.items.first.imageUrl, 'http://localhost:8000/media/items/switch.jpg');
+      expect(result.history.first.keyword, 'switch');
+    });
+
+    test('searchItems melempar SearchException pada respons 400', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'status': false,
+            'message': 'Parameter filter harga tidak valid.',
+            'errors': {
+              'max_price': ['Harga maksimum harus >= minimum.'],
+            },
+          }),
+          400,
+        );
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      expect(
+        () => service.searchItems(const SearchFilter(minPrice: 50000, maxPrice: 10000)),
+        throwsA(isA<SearchException>()),
+      );
+    });
+  });
+
+  group('SearchScreen widget tests', () {
+    testWidgets('menampilkan daftar barang, riwayat, dan empty state', (tester) async {
+      var returnEmpty = false;
+      final capturedQueries = <Map<String, String>>[];
+
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/search/locations/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'locations': ['Jakarta Selatan', 'Depok'],
+              'user_city': 'Jakarta Selatan',
+              'categories': [
+                {'code': 'game', 'label': 'Game'},
+                {'code': 'elektronik', 'label': 'Elektronik'},
+              ],
+              'conditions': [
+                {'code': 'baru', 'label': 'Baru'},
+                {'code': 'baik', 'label': 'Baik'},
+              ],
+            }),
+            200,
+          );
+        }
+
+        if (request.url.path == '/api/search/history/clear/') {
+          return http.Response(
+            jsonEncode({'status': true, 'history': []}),
+            200,
+          );
+        }
+
+        if (request.url.path == '/api/search/') {
+          capturedQueries.add(request.url.queryParameters);
+          if (returnEmpty) {
+            return http.Response(
+              jsonEncode({
+                'status': true,
+                'count': 0,
+                'items': [],
+                'history': [],
+              }),
+              200,
+            );
+          }
+
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': 1,
+              'user_city': 'Jakarta Selatan',
+              'items': [
+                {
+                  'id': 'item-1',
+                  'name': 'Nintendo Switch OLED',
+                  'description': 'Lengkap dock',
+                  'category': 'game',
+                  'category_display': 'Game',
+                  'price': 30000,
+                  'formatted_price': 'Rp30.000',
+                  'location': 'Jakarta Selatan',
+                  'condition': 'baik',
+                  'condition_display': 'Baik',
+                  'status': 'tersedia',
+                  'status_display': 'Tersedia',
+                  'is_available': true,
+                  'image_url': null,
+                  'owner_username': 'celine',
+                },
+              ],
+              'history': [
+                {'id': 7, 'keyword': 'proyektor'},
+              ],
+            }),
+            200,
+          );
+        }
+
+        return http.Response('{}', 404);
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SearchScreen(
+            title: 'Search',
+            icon: Icons.search,
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cari Barang'), findsOneWidget);
+      expect(find.text('Nintendo Switch OLED'), findsOneWidget);
+      expect(find.text('Rp30.000 / hari'), findsOneWidget);
+      expect(find.text('Pencarian Terakhir'), findsOneWidget);
+      expect(find.text('proyektor'), findsOneWidget);
+
+      // Buka bottom sheet Filter Barang dan terapkan kondisi 'Baik'
+      await tester.tap(find.text('Filter'));
+      await tester.pumpAndSettle();
+      expect(find.text('Filter Barang'), findsOneWidget);
+
+      await tester.dragUntilVisible(
+        find.text('Baik'),
+        find.byType(ListView).last,
+        const Offset(0, -150),
+      );
+      await tester.tap(find.text('Baik'));
+      await tester.pump();
+
+      returnEmpty = true;
+      await tester.tap(find.text('Terapkan Filter'));
+      await tester.pumpAndSettle();
+
+      expect(capturedQueries.last['condition'], 'baik');
+      expect(find.text('Barang Tidak Ditemukan'), findsOneWidget);
+      expect(find.text('Reset Semua Filter'), findsOneWidget);
+    });
+  });
+}
