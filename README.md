@@ -20,7 +20,7 @@ Proyek Akhir Semester — Pemrograman Berbasis Platform, Fasilkom UI, Gasal 2026
 |------------|--------|
 | Situs web (PWS) | [PinjemAja PWS](https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id/) |
 | Repositori situs web Django | [pbp-kelompok-a8/PinjemAja](https://github.com/pbp-kelompok-a8/PinjemAja) |
-| Desain Figma | [Wireframe & Desain PinjemAja – Figma](https://www.figma.com/design/6dKz48JAYCguCmL9fVptaa/Wireframe-PinjemAja) *(versi mobile sedang dilengkapi di halaman Mobile)* |
+| Desain Figma | [PinjemAja Mobile – Figma](https://www.figma.com/design/DkVn4enZ1G8sJXer3BpGQb/PinjemAja-Mobile) *(versi web: [Wireframe-PinjemAja](https://www.figma.com/design/6dKz48JAYCguCmL9fVptaa/Wireframe-PinjemAja))* |
 | APK (Release GitHub) | _(isi nanti, setelah Checkpoint 1)_ |
 | APK (Bitrise) | _(isi nanti, setelah Checkpoint 1)_ |
 
@@ -38,7 +38,6 @@ Pinjem Aja adalah platform berbasis komunitas yang memungkinkan pengguna meminja
 - Sulit menemukan barang yang bisa dipinjam dari orang di sekitar (tetangga, teman, komunitas).
 
 **Public API:**
-- **OpenStreetMap / Overpass API** — dipakai untuk fitur lokasi (menampilkan lokasi barang atau pemilik melalui peta).
 - **API Wilayah Indonesia** ([emsifa.com/api-wilayah-indonesia](https://emsifa.com/api-wilayah-indonesia/)) — dipakai untuk dropdown alamat bertingkat (provinsi, kota/kabupaten, kecamatan, kelurahan).
 
 ## Peran / Aktor Pengguna
@@ -54,7 +53,7 @@ Pinjem Aja adalah platform berbasis komunitas yang memungkinkan pengguna meminja
 |----|-------|-----------|---------|
 | 1 | Barang (Item Listing) | Listing barang: kategori, foto, deskripsi, harga, status ketersediaan | Della |
 | 2 | Transaksi Pinjam & Barter | Pengajuan, persetujuan, jadwal ambil-kembali, status transaksi | Nafeeza |
-| 3 | Pencarian, Filter & Lokasi | Pencarian berdasarkan kategori, lokasi, jarak, ketersediaan, riwayat pencarian, dan peta | Joceline |
+| 3 | Pencarian & Filter | Pencarian berdasarkan kata kunci, kategori, lokasi kota (termasuk kota terdekat), kondisi barang, rentang harga, pengurutan, dan riwayat pencarian | Joceline |
 | 4 | Profil | Profil pengguna, autentikasi, info pembayaran, dan riwayat transaksi | Khanyfatul |
 | 5 | Chat | Komunikasi teks antarpengguna terkait barang | Fatma |
 
@@ -113,7 +112,7 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 | `DELETE` | `/api/items/<uuid:id>/` | Ya | Hapus barang milik sendiri |
 | `DELETE` | `/api/items/<uuid:id>/images/<int:image_id>/` | Ya | Hapus satu foto dari barang milik sendiri |
 
-### 3. Pencarian, Filter & Lokasi (`search` — Joceline)
+### 3. Pencarian & Filter (`search` — Joceline)
 | Method | Endpoint | Auth | Keterangan |
 |--------|----------|------|------------|
 | `GET` | `/api/search/` | Opsional | Pencarian & filter barang (`?q=`, `category`, `location`, `condition`, `min_price`, `max_price`, `sort`, `nearby`) |
@@ -162,7 +161,7 @@ lib/
 └── features/
     ├── item/                  # Barang
     ├── transaction/           # Transaksi
-    ├── search/                # Pencarian, Filter & Lokasi
+    ├── search/                # Pencarian & Filter
     ├── profile/               # Profil
     └── chat/                  # Chat
         ├── models/
