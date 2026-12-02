@@ -81,6 +81,20 @@ class _SearchScreenState extends State<SearchScreen> {
     ]);
   }
 
+  List<FilterOption> _orderCategories(List<FilterOption> incoming) {
+    const priority = ['game', 'elektronik', 'camping', 'fotografi'];
+    final list = List<FilterOption>.from(incoming);
+    list.sort((a, b) {
+      final ia = priority.indexOf(a.code);
+      final ib = priority.indexOf(b.code);
+      if (ia != -1 && ib != -1) return ia.compareTo(ib);
+      if (ia != -1) return -1;
+      if (ib != -1) return 1;
+      return 0;
+    });
+    return list;
+  }
+
   Future<void> _fetchFilterOptions() async {
     try {
       final options = await _service.fetchFilterOptions(
@@ -89,7 +103,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (!mounted) return;
       setState(() {
         _availableLocations = options.locations;
-        _availableCategories = options.categories;
+        _availableCategories = _orderCategories(options.categories);
         _availableConditions = options.conditions;
         if (options.userCity != null) {
           _userCity = options.userCity;
@@ -259,6 +273,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void _showItemPreviewSheet(SearchItem item) {
     showModalBottomSheet<void>(
       context: context,
+      constraints: const BoxConstraints(maxWidth: 520),
       backgroundColor: AppColors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -870,35 +885,40 @@ class _SearchScreenState extends State<SearchScreen> {
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
           sliver: SliverToBoxAdapter(
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.wifi_off_rounded,
-                    size: 36,
-                    color: _dangerColor,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.border),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    _errorMessage!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.text,
-                    ),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.wifi_off_rounded,
+                        size: 36,
+                        color: _dangerColor,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _errorMessage!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.text,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      ElevatedButton(
+                        onPressed: _performSearch,
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 14),
-                  ElevatedButton(
-                    onPressed: _performSearch,
-                    child: const Text('Coba Lagi'),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -911,10 +931,15 @@ class _SearchScreenState extends State<SearchScreen> {
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverToBoxAdapter(
-            child: SearchEmptyState(
-              query: _filter.query,
-              hasActiveFilters: _filter.hasAnyFilter,
-              onResetAll: _resetAllFilters,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: SearchEmptyState(
+                  query: _filter.query,
+                  hasActiveFilters: _filter.hasAnyFilter,
+                  onResetAll: _resetAllFilters,
+                ),
+              ),
             ),
           ),
         ),
@@ -925,11 +950,11 @@ class _SearchScreenState extends State<SearchScreen> {
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 220,
+            mainAxisExtent: 274,
             mainAxisSpacing: 14,
             crossAxisSpacing: 14,
-            childAspectRatio: 0.62,
           ),
           delegate: SliverChildBuilderDelegate(
             (context, index) {

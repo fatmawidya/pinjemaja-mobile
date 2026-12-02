@@ -33,6 +33,7 @@ class SearchFilterSheet extends StatefulWidget {
     return showModalBottomSheet<SearchFilter>(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 520),
       backgroundColor: AppColors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),

@@ -32,11 +32,12 @@ class SearchItemCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Foto barang (fallback hijau tua + ikon kuning sesuai Figma)
+              // Foto barang (tinggi tetap agar proporsional di mobile maupun web lebar)
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: AspectRatio(
-                  aspectRatio: 16 / 10,
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 112,
                   child: _buildThumbnail(),
                 ),
               ),
