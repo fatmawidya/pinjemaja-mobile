@@ -18,6 +18,7 @@ class AppColors {
     static const text       = Color(0xFF1F2A24);
     static const muted      = Color(0xFF6B746E);
     static const border     = Color(0xFFE3E5DF);
+    static const danger = Color(0xFFC81010);
 }
 
 class MyApp extends StatelessWidget {

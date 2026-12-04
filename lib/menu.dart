@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'main.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_list_screen.dart';
 import 'package:pinjem_aja_mobile/features/search/screens/search_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/profile_screen.dart';
