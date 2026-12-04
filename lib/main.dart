@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
+import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
 import 'menu.dart';
 void main() {
   runApp(const MyApp());
@@ -22,88 +26,82 @@ class MyApp extends StatelessWidget {
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PinjemAja',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: AppColors.primary,
-          primary: AppColors.primary,
-          secondary: AppColors.secondary,
-          tertiary: AppColors.accent,
-          surface: AppColors.background, 
+    return MultiProvider(
+      providers: [
+        Provider<CookieRequest>(create: (_) => CookieRequest()),
+        ChangeNotifierProvider<AuthProvider>(
+          create: (context) =>
+              AuthProvider(AuthService(context.read<CookieRequest>())),
         ),
-        scaffoldBackgroundColor: AppColors.background,
-        fontFamily: 'Poppins',
-
-        appBarTheme: const AppBarTheme(
-          backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.white,
-          elevation: 0,
-          centerTitle: true,
-          titleTextStyle: TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: AppColors.white,
+      ],
+      child: MaterialApp(
+        title: 'PinjemAja',
+        theme: ThemeData(
+          colorScheme: .fromSeed(
+            seedColor: AppColors.primary,
+            primary: AppColors.primary,
+            secondary: AppColors.secondary,
+            tertiary: AppColors.accent,
+            surface: AppColors.background,
           ),
-        ),
+          scaffoldBackgroundColor: AppColors.background,
+          fontFamily: 'Poppins',
 
-        // card
-        cardTheme: CardThemeData(
-          color: AppColors.white,
-          elevation: 2,
-          shadowColor: AppColors.primary.withValues(alpha: 0.08),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: AppColors.border),
-          ),
-        ),
-
-      // button
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
+          appBarTheme: const AppBarTheme(
             backgroundColor: AppColors.primary,
             foregroundColor: AppColors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            textStyle: const TextStyle(
+            elevation: 0,
+            centerTitle: true,
+            titleTextStyle: TextStyle(
               fontFamily: 'Poppins',
+              fontSize: 18,
               fontWeight: FontWeight.w600,
+              color: AppColors.white,
+            ),
+          ),
+
+          // card
+          cardTheme: CardThemeData(
+            color: AppColors.white,
+            elevation: 2,
+            shadowColor: AppColors.primary.withValues(alpha: 0.08),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: AppColors.border),
+            ),
+          ),
+
+          // button
+          elevatedButtonTheme: ElevatedButtonThemeData(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              textStyle: const TextStyle(
+                fontFamily: 'Poppins',
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+
+          // navbar
+          navigationBarTheme: NavigationBarThemeData(
+            backgroundColor: AppColors.white,
+            indicatorColor: AppColors.accent.withValues(alpha: 0.25),
+            labelTextStyle: WidgetStateProperty.all(
+              const TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ),
-
-    // navbar
-    navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: AppColors.white,
-          indicatorColor: AppColors.accent.withValues(alpha: 0.25),
-          labelTextStyle: WidgetStateProperty.all(
-            const TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-
+        home: const MyHomePage(),
       ),
-      home: const MyHomePage(),
     );
   }
 }
