@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/config/api_config.dart';
@@ -11,8 +12,13 @@ import '../models/search_item.dart';
 class SearchException implements Exception {
   final String message;
   final Map<String, List<String>>? fieldErrors;
+  final int? statusCode;
 
-  const SearchException(this.message, {this.fieldErrors});
+  const SearchException(
+    this.message, {
+    this.fieldErrors,
+    this.statusCode,
+  });
 
   @override
   String toString() => message;
@@ -79,48 +85,76 @@ class SearchService {
     return '$baseUrl$normalizedPath';
   }
 
+  /// Muat cookie sesi yang tersimpan (cold start) sebelum mengirim request HTTP.
+  Future<Map<String, String>> _buildHeaders(CookieRequest? request) async {
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (request != null) {
+      await request.init();
+      headers.addAll(request.headers);
+      headers.removeWhere((k, _) => k.toLowerCase() == 'content-type');
+    }
+    return headers;
+  }
+
   Future<Map<String, dynamic>> _getJson(
     Uri uri, {
     CookieRequest? request,
   }) async {
-    if (request != null) {
-      final dynamic data = await request.get(uri.toString());
-      return _ensureMap(data);
-    }
-
-    final client = httpClient ?? http.Client();
-    final shouldClose = httpClient == null;
-    try {
-      final response = await client.get(
-        uri,
-        headers: const {'Accept': 'application/json'},
-      );
-      return _decodeHttpResponse(response);
-    } finally {
-      if (shouldClose) {
-        client.close();
+    if (kIsWeb && request != null && httpClient == null) {
+      try {
+        await request.init();
+        final dynamic data = await request.get(uri.toString());
+        return _ensureMap(data);
+      } on SearchException {
+        rethrow;
+      } catch (_) {
+        throw const SearchException(
+          'Tidak dapat terhubung ke server. Periksa koneksi internetmu.',
+        );
       }
     }
+
+    final headers = await _buildHeaders(request);
+    return _sendHttp((client) => client.get(uri, headers: headers));
   }
 
   Future<Map<String, dynamic>> _deleteJson(
     Uri uri, {
     CookieRequest? request,
   }) async {
-    if (request != null) {
-      // CookieRequest hanya menyediakan get/post; endpoint Django menerima DELETE & POST.
-      final dynamic data = await request.post(uri.toString(), const {});
-      return _ensureMap(data);
+    if (kIsWeb && request != null && httpClient == null) {
+      try {
+        await request.init();
+        // CookieRequest menyediakan post; endpoint Django menerima DELETE & POST.
+        final dynamic data = await request.post(uri.toString(), const {});
+        return _ensureMap(data);
+      } on SearchException {
+        rethrow;
+      } catch (_) {
+        throw const SearchException(
+          'Tidak dapat terhubung ke server. Periksa koneksi internetmu.',
+        );
+      }
     }
 
+    final headers = await _buildHeaders(request);
+    return _sendHttp((client) => client.delete(uri, headers: headers));
+  }
+
+  Future<Map<String, dynamic>> _sendHttp(
+    Future<http.Response> Function(http.Client client) action,
+  ) async {
     final client = httpClient ?? http.Client();
     final shouldClose = httpClient == null;
     try {
-      final response = await client.delete(
-        uri,
-        headers: const {'Accept': 'application/json'},
-      );
+      final response = await action(client);
       return _decodeHttpResponse(response);
+    } on SearchException {
+      rethrow;
+    } catch (_) {
+      throw const SearchException(
+        'Tidak dapat terhubung ke server. Periksa koneksi internetmu.',
+      );
     } finally {
       if (shouldClose) {
         client.close();
@@ -130,34 +164,72 @@ class SearchService {
 
   Map<String, dynamic> _decodeHttpResponse(http.Response response) {
     Map<String, dynamic> body = {};
-    if (response.body.isNotEmpty) {
-      final decoded = jsonDecode(response.body);
-      if (decoded is Map<String, dynamic>) {
-        body = decoded;
+    if (response.bodyBytes.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is Map) {
+          body = Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {
+        // Biarkan body kosong agar jatuh ke error handling status HTTP di bawah.
       }
     }
 
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      final rawMessage =
+          (body['message'] ?? body['detail'] ?? '').toString().trim();
+      throw SearchException(
+        rawMessage.isNotEmpty
+            ? rawMessage
+            : 'Sesi berakhir. Silakan masuk kembali.',
+        statusCode: response.statusCode,
+      );
+    }
+
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (body.isEmpty) {
+        throw const SearchException('Format respons server tidak valid.');
+      }
+      if (body['status'] == false) {
+        throw SearchException(
+          (body['message'] ?? 'Terjadi kesalahan saat memuat pencarian.')
+              .toString(),
+          fieldErrors: _parseFieldErrors(body['errors']),
+          statusCode: response.statusCode,
+        );
+      }
       return body;
     }
 
     final message = (body['message'] ??
+            body['detail'] ??
             'Permintaan gagal (${response.statusCode}). Coba lagi.')
         .toString();
     final errors = _parseFieldErrors(body['errors']);
-    throw SearchException(message, fieldErrors: errors);
+    throw SearchException(
+      message,
+      fieldErrors: errors,
+      statusCode: response.statusCode,
+    );
   }
 
   Map<String, dynamic> _ensureMap(dynamic data) {
-    if (data is Map<String, dynamic>) {
-      if (data['status'] == false) {
+    if (data is Map) {
+      final map = Map<String, dynamic>.from(data);
+      if (map['status'] == false) {
         throw SearchException(
-          (data['message'] ?? 'Terjadi kesalahan saat memuat pencarian.')
+          (map['message'] ?? 'Terjadi kesalahan saat memuat pencarian.')
               .toString(),
-          fieldErrors: _parseFieldErrors(data['errors']),
+          fieldErrors: _parseFieldErrors(map['errors']),
         );
       }
-      return data;
+      if (map['detail'] != null && map['status'] != true) {
+        throw SearchException(
+          map['detail'].toString(),
+          statusCode: 401,
+        );
+      }
+      return map;
     }
     throw const SearchException('Format respons server tidak valid.');
   }
