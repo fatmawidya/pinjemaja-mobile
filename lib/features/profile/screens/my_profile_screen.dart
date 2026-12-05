@@ -29,8 +29,16 @@ class _MyProfileViewState extends State<MyProfileView> {
   Future<void> _logout() async {
     final auth = context.read<AuthProvider>();
     final profile = context.read<ProfileProvider>();
+    final messenger = ScaffoldMessenger.of(context); // diambil sebelum await
     final ok = await auth.logout();
-    if (ok) profile.clear();
+    if (ok) {
+      profile.clear();
+    } else {
+      messenger.showSnackBar(SnackBar(
+        backgroundColor: AppColors.danger,
+        content: Text(auth.error ?? 'Tidak dapat keluar. Periksa koneksimu.'),
+      ));
+    }
   }
 
   @override
@@ -63,6 +71,13 @@ class _MyProfileViewState extends State<MyProfileView> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
+            if (prof.refreshError != null) ...[
+              _ErrorBanner(
+                message: prof.refreshError!,
+                onRetry: () => context.read<ProfileProvider>().load(),
+              ),
+              const SizedBox(height: 12),
+            ],
             _HeaderCard(
               profile: profile,
               onEdit: () => ScaffoldMessenger.of(context).showSnackBar(
@@ -365,6 +380,38 @@ class _ErrorState extends StatelessWidget {
             ElevatedButton(onPressed: onRetry, child: const Text('Coba lagi')),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      decoration: BoxDecoration(
+        color: AppColors.danger.withValues(alpha: 0.08),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline, size: 18, color: AppColors.danger),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '$message Data yang tampil mungkin belum terbaru.',
+              style: const TextStyle(fontSize: 11, color: AppColors.text),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Coba lagi')),
+        ],
       ),
     );
   }
