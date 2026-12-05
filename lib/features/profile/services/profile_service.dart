@@ -36,7 +36,7 @@ class ProfileService {
     final response = await _guard(
         () => http.get(Uri.parse('$_base/me/'), headers: headers));
     final map = _ensureOk(_decode(response));
-    return Profile.fromJson(Map<String, dynamic>.from(map['profile'] as Map));
+    return _toProfile(map);
   }
 
   Future<PublicProfile> getPublic(int userId) async {
@@ -44,8 +44,7 @@ class ProfileService {
     final response =
         await _guard(() => http.get(Uri.parse('$_base/$userId/')));
     final map = _ensureOk(_decode(response));
-    return PublicProfile.fromJson(
-        Map<String, dynamic>.from(map['profile'] as Map));
+    return _toPublicProfile(map);  
   }
 
   // ---------- UPDATE ----------
@@ -79,7 +78,7 @@ class ProfileService {
       return http.Response.fromStream(await req.send());
     });
     final map = _ensureOk(_decode(response));
-    return Profile.fromJson(Map<String, dynamic>.from(map['profile'] as Map));
+    return _toProfile(map);
   }
 
   Future<Profile> deleteAvatar() async {
@@ -87,7 +86,7 @@ class ProfileService {
     final response = await _guard(
         () => http.delete(Uri.parse('$_base/avatar/'), headers: headers));
     final map = _ensureOk(_decode(response));
-    return Profile.fromJson(Map<String, dynamic>.from(map['profile'] as Map));
+    return _toProfile(map);
   }
 
   Future<String> deleteAccount({
@@ -161,5 +160,33 @@ class ProfileService {
       fieldErrors: errors,
       statusCode: code,
     );
+  }
+
+  Map<String, dynamic> _profileMap(Map<String, dynamic> body) {
+    final raw = body['profile'];
+    if (raw is! Map) {
+      throw ApiException('Respons server tidak sesuai format yang diharapkan.');
+    }
+    return Map<String, dynamic>.from(raw);
+  }
+
+  Profile _toProfile(Map<String, dynamic> body) {
+    try {
+      return Profile.fromJson(_profileMap(body));
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw ApiException('Data profil dari server tidak valid.');
+    }
+  }
+
+  PublicProfile _toPublicProfile(Map<String, dynamic> body) {
+    try {
+      return PublicProfile.fromJson(_profileMap(body));
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw ApiException('Data profil dari server tidak valid.');
+    }
   }
 }
