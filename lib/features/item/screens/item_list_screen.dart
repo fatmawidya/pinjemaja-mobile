@@ -8,6 +8,8 @@ import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart'
 import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
 import 'package:pinjem_aja_mobile/main.dart';
 import 'package:provider/provider.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
 
 class ItemListScreen extends StatefulWidget {
   const ItemListScreen({
@@ -93,7 +95,13 @@ class _ItemListScreenState extends State<ItemListScreen> {
       );
       if (!mounted) return;
       if (!_isLoggedIn()) return;
-    };
+    }
+    final result = await Navigator.of(context).push<dynamic>(
+      MaterialPageRoute(builder: (_) => ItemFormScreen(service: _service)),
+    );
+    if (result != null && mounted) {
+      await _load();
+    }
   }
 
   void _openMyItems() {
@@ -145,6 +153,12 @@ class _ItemListScreenState extends State<ItemListScreen> {
               icon: const Icon(Icons.add),
               label: const Text('Tambah Barang'),
             ),
+      body: Column(
+        children: [
+          _buildCategoryChips(),
+          Expanded(child: _buildBody()),
+        ],
+      ),
     );
   }
 
@@ -188,6 +202,101 @@ class _ItemListScreenState extends State<ItemListScreen> {
             );
           }),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, size: 48, color: AppColors.danger),
+              const SizedBox(height: 12),
+              Text(_error!, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              ElevatedButton(onPressed: _load, child: const Text('Coba Lagi')),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          children: [
+            const SizedBox(height: 100),
+            Icon(widget.icon, size: 56, color: AppColors.secondary),
+            const SizedBox(height: 12),
+            Text(
+              _selectedCategory == null
+                  ? 'Belum ada barang yang tersedia.'
+                  : 'Belum ada barang di kategori ini.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppColors.text,
+              ),
+            ),
+            if (_selectedCategory != null) ...[
+              const SizedBox(height: 12),
+              Center(
+                child: TextButton(
+                  onPressed: () {
+                    setState(() => _selectedCategory = null);
+                    _load();
+                  },
+                  child: const Text('Lihat semua barang'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final crossAxisCount = width >= 900 ? 4 : (width >= 600 ? 3 : 2);
+          return GridView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+            itemCount: _items.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.62,
+            ),
+            itemBuilder: (context, index) {
+              final item = _items[index];
+              return ItemCard(
+                item: item,
+                onTap: () async {
+                  final changed = await Navigator.of(context).push<dynamic>(
+                    MaterialPageRoute(
+                      builder: (_) => ItemDetailScreen(
+                        itemId: item.id,
+                        service: _service,
+                      ),
+                    ),
+                  );
+                  if (changed == true && mounted) _load();
+                },
+              );
+            },
+          );
+        },
       ),
     );
   }
