@@ -3,8 +3,6 @@ import 'package:pinjem_aja_mobile/main.dart';
 
 import '../models/search_item.dart';
 
-const Color _dangerColor = Color(0xFFC81414);
-
 class SearchItemCard extends StatelessWidget {
   final SearchItem item;
   final VoidCallback? onTap;
@@ -83,7 +81,7 @@ class SearchItemCard extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: _dangerColor,
+                  color: AppColors.danger,
                 ),
               ),
               const SizedBox(height: 8),
@@ -142,7 +140,7 @@ class SearchItemCard extends StatelessWidget {
       bgColor = AppColors.accent;
       textColor = AppColors.primary;
     } else if (item.status == 'dipinjam') {
-      bgColor = _dangerColor;
+      bgColor = AppColors.danger;
       textColor = AppColors.white;
     } else {
       bgColor = AppColors.muted;
