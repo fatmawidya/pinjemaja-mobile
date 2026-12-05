@@ -1,0 +1,399 @@
+import 'package:flutter/material.dart';
+import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/features/item/models/item.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
+import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
+import 'package:pinjem_aja_mobile/features/item/widgets/item_dialogs.dart';
+import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
+import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
+import 'package:pinjem_aja_mobile/main.dart';
+import 'package:provider/provider.dart';
+
+class ItemDetailScreen extends StatefulWidget {
+  const ItemDetailScreen({
+    super.key,
+    required this.itemId,
+    this.service,
+  });
+
+  final String itemId;
+  final ItemService? service;
+
+  @override
+  State<ItemDetailScreen> createState() => _ItemDetailScreenState();
+}
+
+class _ItemDetailScreenState extends State<ItemDetailScreen> {
+  late final ItemService _service;
+  final PageController _pageController = PageController();
+
+  ItemDetail? _item;
+  bool _loading = true;
+  String? _error;
+  int _currentPage = 0;
+  bool _mutated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _service = widget.service ?? ItemService(_tryReadCookieRequest());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  CookieRequest? _tryReadCookieRequest() {
+    try {
+      return Provider.of<CookieRequest>(context, listen: false);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _isLoggedIn() {
+    try {
+      return Provider.of<AuthProvider>(context, listen: false).isLoggedIn;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final detail = await _service.fetchItemDetail(widget.itemId);
+      if (!mounted) return;
+      setState(() {
+        _item = detail;
+        _loading = false;
+        if (_currentPage >= detail.images.length) _currentPage = 0;
+      });
+    } on ItemApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _deleteItem(ItemDetail item) async {
+    final deleted = await confirmAndDeleteItem(
+      context: context,
+      service: _service,
+      itemId: item.id,
+      itemName: item.name,
+    );
+    if (deleted && mounted) {
+      Navigator.of(context).pop(true);
+    }
+  }
+  
+  Widget _buildBody() {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, size: 48, color: AppColors.danger),
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.text),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _load,
+                child: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final item = _item!;
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildCarousel(item),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          item.categoryDisplay,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ItemStatusBadge(
+                        displayStatus: item.displayStatus,
+                        label: item.statusLabel,
+                        fullWidth: false,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    item.name,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${item.formattedPrice} / hari',
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildSpecsCard(item),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Deskripsi',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.description,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  _buildOwnerCard(item),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCarousel(ItemDetail item) {
+    final images = item.images;
+    if (images.isEmpty) {
+      return Container(
+        height: 240,
+        width: double.infinity,
+        color: AppColors.primary,
+        alignment: Alignment.center,
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.image_outlined, size: 52, color: AppColors.accent),
+            SizedBox(height: 8),
+            Text(
+              'Belum ada foto',
+              style: TextStyle(color: AppColors.white, fontSize: 13),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 260,
+      child: Stack(
+        children: [
+          PageView.builder(
+            controller: _pageController,
+            itemCount: images.length,
+            onPageChanged: (i) => setState(() => _currentPage = i),
+            itemBuilder: (_, index) {
+              return Image.network(
+                images[index].url,
+                fit: BoxFit.cover,
+                width: double.infinity,
+                errorBuilder: (_, _, _) => Container(
+                  color: AppColors.primary,
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.broken_image_outlined,
+                    size: 48,
+                    color: AppColors.accent,
+                  ),
+                ),
+              );
+            },
+          ),
+          if (images.length > 1)
+            Positioned(
+              right: 12,
+              bottom: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${_currentPage + 1}/${images.length}',
+                  style: const TextStyle(
+                    color: AppColors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSpecsCard(ItemDetail item) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          _specRow(Icons.verified_outlined, 'Kondisi', item.conditionDisplay),
+          const Divider(height: 18),
+          _specRow(Icons.location_on_outlined, 'Lokasi', item.city),
+        ],
+      ),
+    );
+  }
+
+  Widget _specRow(IconData icon, String label, String value) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: AppColors.secondary),
+        const SizedBox(width: 8),
+        Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+        const Spacer(),
+        Text(
+          value,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            color: AppColors.text,
+            fontSize: 13,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOwnerCard(ItemDetail item) {
+    final owner = item.owner;
+    final initial =
+        owner.username.isNotEmpty ? owner.username[0].toUpperCase() : '?';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: AppColors.primary,
+            backgroundImage:
+                owner.avatarUrl != null ? NetworkImage(owner.avatarUrl!) : null,
+            child: owner.avatarUrl == null
+                ? Text(
+                    initial,
+                    style: const TextStyle(
+                      color: AppColors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : null,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '@${owner.username}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    color: AppColors.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  owner.city,
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ItemListScreen(
+                    title: 'Barang @${owner.username}',
+                    icon: Icons.inventory_2_outlined,
+                    ownerId: owner.id,
+                    ownerUsername: owner.username,
+                    service: _service,
+                  ),
+                ),
+              );
+            },
+            child: const Text('Lihat Etalase'),
+          ),
+        ],
+      ),
+    );
+  }
+}
