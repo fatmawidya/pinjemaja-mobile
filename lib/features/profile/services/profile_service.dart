@@ -32,14 +32,18 @@ class ProfileService {
   // ---------- READ ----------
 
   Future<Profile> getMe() async {
-    final res = await _guard(() => _request.get('$_base/me/'));
-    final map = _ensureOk(res);
+    final headers = await _headers();
+    final response = await _guard(
+        () => http.get(Uri.parse('$_base/me/'), headers: headers));
+    final map = _ensureOk(_decode(response));
     return Profile.fromJson(Map<String, dynamic>.from(map['profile'] as Map));
   }
 
   Future<PublicProfile> getPublic(int userId) async {
-    final res = await _guard(() => _request.get('$_base/$userId/'));
-    final map = _ensureOk(res);
+    // endpoint publik: tidak perlu cookie
+    final response =
+        await _guard(() => http.get(Uri.parse('$_base/$userId/')));
+    final map = _ensureOk(_decode(response));
     return PublicProfile.fromJson(
         Map<String, dynamic>.from(map['profile'] as Map));
   }
@@ -53,16 +57,18 @@ class ProfileService {
     Map<String, String> fields, {
     AvatarUpload? avatar,
   }) async {
+    final jsonHeaders = await _headers(json: true);
+    final baseHeaders = await _headers();
     final http.Response response = await _guard(() async {
       if (avatar == null) {
         return http.patch(
           Uri.parse('$_base/me/'),
-          headers: _headers(json: true),
+          headers: jsonHeaders,
           body: jsonEncode(fields),
         );
       }
       final req = http.MultipartRequest('PATCH', Uri.parse('$_base/me/'))
-        ..headers.addAll(_headers())
+        ..headers.addAll(baseHeaders)
         ..fields.addAll(fields)
         ..files.add(http.MultipartFile.fromBytes(
           'avatar',
@@ -76,24 +82,22 @@ class ProfileService {
     return Profile.fromJson(Map<String, dynamic>.from(map['profile'] as Map));
   }
 
-  // ---------- DELETE ----------
-
   Future<Profile> deleteAvatar() async {
-    final response = await _guard(() =>
-        http.delete(Uri.parse('$_base/avatar/'), headers: _headers()));
+    final headers = await _headers();
+    final response = await _guard(
+        () => http.delete(Uri.parse('$_base/avatar/'), headers: headers));
     final map = _ensureOk(_decode(response));
     return Profile.fromJson(Map<String, dynamic>.from(map['profile'] as Map));
   }
 
-  /// [permanent] true = hapus permanen, false = nonaktifkan akun.
-  /// Setelah sukses, panggil AuthProvider.logout() agar status klien ikut reset.
   Future<String> deleteAccount({
     required String password,
     required bool permanent,
   }) async {
+    final headers = await _headers(json: true);
     final response = await _guard(() => http.post(
           Uri.parse('$_base/delete/'),
-          headers: _headers(json: true),
+          headers: headers,
           body: jsonEncode({'password': password, 'permanent': permanent}),
         ));
     final map = _ensureOk(_decode(response));
@@ -103,7 +107,8 @@ class ProfileService {
   // ---------- helper ----------
 
   /// Cookie sesi dibawa dari CookieRequest. Content-Type diatur sendiri.
-  Map<String, String> _headers({bool json = false}) {
+  Future<Map<String, String>> _headers({bool json = false}) async {
+    await _request.init(); // muat cookie tersimpan (cold start)
     final h = Map<String, String>.from(_request.headers)
       ..removeWhere((k, _) => k.toLowerCase() == 'content-type');
     if (json) h['Content-Type'] = 'application/json';
