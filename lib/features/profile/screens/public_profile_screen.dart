@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
+import 'package:pinjem_aja_mobile/features/item/models/item.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
+import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
 import 'package:pinjem_aja_mobile/features/profile/models/public_profile.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/profile_service.dart';
 import 'package:pinjem_aja_mobile/main.dart' show AppColors;
@@ -13,7 +18,7 @@ const _months = [
 
 /// Dipanggil dari modul lain, contoh:
 /// Navigator.push(context, MaterialPageRoute(
-///   builder: (_) => PublicProfileScreen(userId: item.ownerId)));
+///   builder: (_) => PublicProfileScreen(userId: item.owner.id)));
 class PublicProfileScreen extends StatefulWidget {
   const PublicProfileScreen({super.key, required this.userId});
 
@@ -31,6 +36,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   String? _error; // gagal total (belum ada data)
   String? _refreshError; // gagal refresh, data lama tetap tampil
   int _req = 0; // hasil request lama dibuang
+  int _itemsRefresh = 0; // naik tiap refresh, memicu muat ulang daftar barang
 
   @override
   void initState() {
@@ -54,6 +60,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       _loading = true;
       _error = null;
       _refreshError = null;
+      _itemsRefresh++;
     });
     try {
       final p = await _service.getPublic(widget.userId);
@@ -100,7 +107,12 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
             ],
             _ProfileCard(profile: profile),
             const SizedBox(height: 20),
-            const _ItemsSection(), // TODO: sambungkan ke endpoint Item (Della)
+            _ItemsSection(
+              key: ValueKey(profile.userId),
+              userId: profile.userId,
+              username: profile.username,
+              refreshToken: _itemsRefresh,
+            ),
             // TODO: tombol "Chat Pemilik" setelah alur chat disepakati (Fatma)
           ],
         ),
@@ -217,39 +229,184 @@ class _Chip extends StatelessWidget {
   }
 }
 
-/// Placeholder sampai endpoint daftar barang per pemilik tersedia.
-class _ItemsSection extends StatelessWidget {
-  const _ItemsSection();
+class _ItemsSection extends StatefulWidget {
+  const _ItemsSection({
+    super.key,
+    required this.userId,
+    required this.username,
+    required this.refreshToken,
+  });
+
+  final int userId;
+  final String username;
+  final int refreshToken;
+
+  @override
+  State<_ItemsSection> createState() => _ItemsSectionState();
+}
+
+class _ItemsSectionState extends State<_ItemsSection> {
+  static const _previewCount = 6;
+
+  late final ItemService _service;
+  List<ItemSummary> _items = const [];
+  bool _loading = true;
+  String? _error;
+  int _req = 0; // hasil request lama dibuang
+
+  @override
+  void initState() {
+    super.initState();
+    _service = ItemService(context.read<CookieRequest>());
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ItemsSection old) {
+    super.didUpdateWidget(old);
+    if (old.refreshToken != widget.refreshToken) _load();
+  }
+
+  Future<void> _load() async {
+    final req = ++_req;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final items = await _service.fetchItems(ownerId: widget.userId);
+      if (!mounted || req != _req) return;
+      setState(() => _items = items);
+    } on ApiException catch (e) {
+      if (!mounted || req != _req) return;
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted && req == _req) setState(() => _loading = false);
+    }
+  }
+
+  void _openItem(ItemSummary item) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ItemDetailScreen(itemId: item.id, service: _service),
+    ));
+  }
+
+  void _openAll() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ItemListScreen(
+        title: 'Barang',
+        icon: Icons.inventory_2_outlined,
+        ownerId: widget.userId,
+        ownerUsername: widget.username,
+      ),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
+    final initialLoad = _loading && _items.isEmpty;
+    final failedEmpty = _error != null && _items.isEmpty;
+    final showCount = !initialLoad && !failedEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Barang yang Disewakan',
-            style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary)),
-        const SizedBox(height: 10),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            border: Border.all(color: AppColors.border),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Column(
-            children: [
-              Icon(Icons.inventory_2_outlined, size: 32, color: AppColors.muted),
-              SizedBox(height: 8),
-              Text('Daftar barang akan tampil di sini.',
-                  style: TextStyle(fontSize: 12, color: AppColors.muted)),
-            ],
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                showCount
+                    ? 'Barang yang Disewakan (${_items.length})'
+                    : 'Barang yang Disewakan',
+                style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary),
+              ),
+            ),
+            if (_items.length > _previewCount)
+              TextButton(onPressed: _openAll, child: const Text('Lihat semua')),
+          ],
         ),
+        const SizedBox(height: 8),
+        if (initialLoad)
+          const SizedBox(
+              height: 120, child: Center(child: CircularProgressIndicator()))
+        else if (failedEmpty)
+          _ItemsPlaceholder(
+            icon: Icons.cloud_off_outlined,
+            message: _error!,
+            actionLabel: 'Coba lagi',
+            onAction: _load,
+          )
+        else if (_items.isEmpty)
+          const _ItemsPlaceholder(
+            icon: Icons.inventory_2_outlined,
+            message: 'Belum ada barang yang disewakan.',
+          )
+        else ...[
+          if (_error != null) ...[
+            _RefreshBanner(message: _error!, onRetry: _load),
+            const SizedBox(height: 8),
+          ],
+          SizedBox(
+            height: 285,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount:
+                  _items.length > _previewCount ? _previewCount : _items.length,
+              separatorBuilder: (context, index) => const SizedBox(width: 12),
+              itemBuilder: (context, index) => SizedBox(
+                width: 168,
+                child: ItemCard(
+                  item: _items[index],
+                  onTap: () => _openItem(_items[index]),
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _ItemsPlaceholder extends StatelessWidget {
+  const _ItemsPlaceholder({
+    required this.icon,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 32, color: AppColors.muted),
+          const SizedBox(height: 8),
+          Text(message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          if (actionLabel != null) ...[
+            const SizedBox(height: 8),
+            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+          ],
+        ],
+      ),
     );
   }
 }
