@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
+import 'package:pinjem_aja_mobile/features/profile/screens/my_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.title, required this.icon});
@@ -34,22 +35,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return const AuthScreen();
     }
 
-    // TODO: ganti dengan layar Profil Saya
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profil Saya')),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Login sebagai ${auth.user?['username']}'),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: () => auth.logout(),
-              child: const Text('Keluar'),
-            ),
-          ],
-        ),
-      ),
-    );
+    return const MyProfileView();
   }
 }

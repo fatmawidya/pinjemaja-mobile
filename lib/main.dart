@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
+import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
+import 'package:pinjem_aja_mobile/features/profile/services/profile_service.dart';
 import 'menu.dart';
+
 void main() {
   runApp(const MyApp());
 }
@@ -33,6 +36,17 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider<AuthProvider>(
           create: (context) =>
               AuthProvider(AuthService(context.read<CookieRequest>())),
+        ),
+        ChangeNotifierProxyProvider<AuthProvider, ProfileProvider>(
+          create: (context) =>
+              ProfileProvider(ProfileService(context.read<CookieRequest>())),
+          update: (context, auth, previous) {
+            final provider = previous ??
+                ProfileProvider(ProfileService(context.read<CookieRequest>()));
+            final id = auth.user?['id'];
+            provider.syncUser(auth.isLoggedIn && id is num ? id.toInt() : null);
+            return provider;
+          },
         ),
       ],
       child: MaterialApp(
