@@ -4,6 +4,7 @@ import 'package:pinjem_aja_mobile/main.dart' show AppColors;
 import 'package:pinjem_aja_mobile/features/profile/models/profile.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.dart';
+import 'package:pinjem_aja_mobile/features/profile/screens/edit_profile_screen.dart';
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
@@ -80,8 +81,10 @@ class _MyProfileViewState extends State<MyProfileView> {
             ],
             _HeaderCard(
               profile: profile,
-              onEdit: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Layar edit profil menyusul.')),
+              onEdit: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => EditProfileScreen(initial: profile),
+                ),
               ),
             ),
             const SizedBox(height: 12),
