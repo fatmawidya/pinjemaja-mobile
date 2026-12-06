@@ -66,6 +66,29 @@ class Profile {
         joined: DateTime.tryParse(_s(j['joined']))?.toLocal(),
       );
 
+  Map<String, dynamic> toCacheJson() => {
+        'user_id': userId,
+        'username': username,
+        'email': email,
+        'phone_number': phoneNumber,
+        'bio': bio,
+        'avatar_url': avatarUrl,
+        'province': province,
+        'city': city,
+        'district': district,
+        'subdistrict': subdistrict,
+        'street_address': streetAddress,
+        'payment_provider': paymentProvider,
+        'payment_number': _mask(paymentNumber),
+        'payment_holder': paymentHolder,
+        'has_payment_info': hasPaymentInfo,
+        'rating': rating,
+        'joined': joined?.toUtc().toIso8601String(),
+      };
+
+  static String _mask(String n) =>
+      n.length <= 4 ? n : '${'•' * (n.length - 4)}${n.substring(n.length - 4)}';
+
   Profile copyWith({
     String? email,
     String? phoneNumber,
