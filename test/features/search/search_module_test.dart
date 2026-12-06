@@ -12,6 +12,7 @@ import 'package:pinjem_aja_mobile/features/search/models/search_filter.dart';
 import 'package:pinjem_aja_mobile/features/search/models/search_item.dart';
 import 'package:pinjem_aja_mobile/features/search/screens/search_screen.dart';
 import 'package:pinjem_aja_mobile/features/search/services/search_service.dart';
+import 'package:pinjem_aja_mobile/features/search/widgets/search_item_card.dart';
 import 'package:provider/provider.dart';
 
 class _FakeCookieRequest extends CookieRequest {
@@ -538,6 +539,87 @@ void main() {
 
       expect(find.text('Pencarian Terakhir'), findsNothing);
       expect(find.text('switch'), findsNothing);
+    });
+
+    testWidgets(
+        'SearchItemCard menampilkan banner status hanya saat tidak tersedia sesuai Figma',
+        (tester) async {
+      const availableItem = SearchItem(
+        id: '1',
+        name: 'Nintendo Switch OLED',
+        description: 'Mulus',
+        category: 'game',
+        categoryDisplay: 'Game',
+        price: 35000,
+        formattedPrice: 'Rp35.000',
+        location: 'Jakarta Selatan',
+        condition: 'baik',
+        conditionDisplay: 'Baik',
+        status: 'tersedia',
+        statusDisplay: 'Tersedia',
+        isAvailable: true,
+      );
+      const pendingItem = SearchItem(
+        id: '2',
+        name: 'Meta Quest 3 VR',
+        description: 'Lengkap',
+        category: 'game',
+        categoryDisplay: 'Game',
+        price: 30000,
+        formattedPrice: 'Rp30.000',
+        location: 'Jakarta Selatan',
+        condition: 'baru',
+        conditionDisplay: 'Baru',
+        status: 'pending',
+        statusDisplay: 'Menunggu Konfirmasi',
+        isAvailable: false,
+      );
+      const borrowedItem = SearchItem(
+        id: '3',
+        name: 'Proyektor Mini HY300',
+        description: 'HD',
+        category: 'elektronik',
+        categoryDisplay: 'Elektronik',
+        price: 20000,
+        formattedPrice: 'Rp20.000',
+        location: 'Jakarta Selatan',
+        condition: 'baik',
+        conditionDisplay: 'Baik',
+        status: 'dipinjam',
+        statusDisplay: 'Terpinjam',
+        isAvailable: false,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: const [
+                SizedBox(
+                  width: 180,
+                  height: 236,
+                  child: SearchItemCard(item: availableItem),
+                ),
+                SizedBox(
+                  width: 180,
+                  height: 236,
+                  child: SearchItemCard(item: pendingItem),
+                ),
+                SizedBox(
+                  width: 180,
+                  height: 236,
+                  child: SearchItemCard(item: borrowedItem),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Tersedia'), findsNothing);
+      expect(find.text('Sedang diproses'), findsOneWidget);
+      expect(find.text('Sedang dipinjam'), findsOneWidget);
+      expect(find.text('Rp35.000 / hari'), findsOneWidget);
     });
   });
 }

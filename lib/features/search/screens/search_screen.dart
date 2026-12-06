@@ -906,7 +906,7 @@ class _SearchScreenState extends State<SearchScreen> {
         sliver: SliverGrid(
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 220,
-            mainAxisExtent: 274,
+            mainAxisExtent: 236,
             mainAxisSpacing: 14,
             crossAxisSpacing: 14,
           ),

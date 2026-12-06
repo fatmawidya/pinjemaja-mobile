@@ -92,6 +92,10 @@ class SearchService {
       await request.init();
       headers.addAll(request.headers);
       headers.removeWhere((k, _) => k.toLowerCase() == 'content-type');
+      if (kIsWeb) {
+        // Browser menolak header Cookie manual; kredensial dikirim lewat withCredentials.
+        headers.removeWhere((k, _) => k.toLowerCase() == 'cookie');
+      }
     }
     return headers;
   }
@@ -100,20 +104,6 @@ class SearchService {
     Uri uri, {
     CookieRequest? request,
   }) async {
-    if (kIsWeb && request != null && httpClient == null) {
-      try {
-        await request.init();
-        final dynamic data = await request.get(uri.toString());
-        return _ensureMap(data);
-      } on SearchException {
-        rethrow;
-      } catch (_) {
-        throw const SearchException(
-          'Tidak dapat terhubung ke server. Periksa koneksi internetmu.',
-        );
-      }
-    }
-
     final headers = await _buildHeaders(request);
     return _sendHttp((client) => client.get(uri, headers: headers));
   }
@@ -122,21 +112,6 @@ class SearchService {
     Uri uri, {
     CookieRequest? request,
   }) async {
-    if (kIsWeb && request != null && httpClient == null) {
-      try {
-        await request.init();
-        // CookieRequest menyediakan post; endpoint Django menerima DELETE & POST.
-        final dynamic data = await request.post(uri.toString(), const {});
-        return _ensureMap(data);
-      } on SearchException {
-        rethrow;
-      } catch (_) {
-        throw const SearchException(
-          'Tidak dapat terhubung ke server. Periksa koneksi internetmu.',
-        );
-      }
-    }
-
     final headers = await _buildHeaders(request);
     return _sendHttp((client) => client.delete(uri, headers: headers));
   }
@@ -146,6 +121,11 @@ class SearchService {
   ) async {
     final client = httpClient ?? http.Client();
     final shouldClose = httpClient == null;
+    if (kIsWeb && httpClient == null) {
+      try {
+        (client as dynamic).withCredentials = true;
+      } catch (_) {}
+    }
     try {
       final response = await action(client);
       return _decodeHttpResponse(response);
@@ -211,27 +191,6 @@ class SearchService {
       fieldErrors: errors,
       statusCode: response.statusCode,
     );
-  }
-
-  Map<String, dynamic> _ensureMap(dynamic data) {
-    if (data is Map) {
-      final map = Map<String, dynamic>.from(data);
-      if (map['status'] == false) {
-        throw SearchException(
-          (map['message'] ?? 'Terjadi kesalahan saat memuat pencarian.')
-              .toString(),
-          fieldErrors: _parseFieldErrors(map['errors']),
-        );
-      }
-      if (map['detail'] != null && map['status'] != true) {
-        throw SearchException(
-          map['detail'].toString(),
-          statusCode: 401,
-        );
-      }
-      return map;
-    }
-    throw const SearchException('Format respons server tidak valid.');
   }
 
   Map<String, List<String>>? _parseFieldErrors(dynamic raw) {
