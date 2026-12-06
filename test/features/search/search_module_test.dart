@@ -215,6 +215,23 @@ void main() {
       );
     });
 
+    test('clearHistory dan deleteHistory menerima respons 204 body kosong',
+        () async {
+      final mockClient = MockClient((request) async {
+        expect(request.method, 'DELETE');
+        return http.Response('', 204);
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      await expectLater(service.clearHistory(), completes);
+      final remaining = await service.deleteHistory(5);
+      expect(remaining, isEmpty);
+    });
+
     test('searchItems melempar SearchException pada respons 400 dan HTML 502',
         () async {
       final badRequestClient = MockClient((request) async {

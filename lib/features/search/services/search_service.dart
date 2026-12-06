@@ -113,12 +113,16 @@ class SearchService {
     CookieRequest? request,
   }) async {
     final headers = await _buildHeaders(request);
-    return _sendHttp((client) => client.delete(uri, headers: headers));
+    return _sendHttp(
+      (client) => client.delete(uri, headers: headers),
+      allowEmptyBody: true,
+    );
   }
 
   Future<Map<String, dynamic>> _sendHttp(
-    Future<http.Response> Function(http.Client client) action,
-  ) async {
+    Future<http.Response> Function(http.Client client) action, {
+    bool allowEmptyBody = false,
+  }) async {
     final client = httpClient ?? http.Client();
     final shouldClose = httpClient == null;
     if (kIsWeb && httpClient == null) {
@@ -128,7 +132,7 @@ class SearchService {
     }
     try {
       final response = await action(client);
-      return _decodeHttpResponse(response);
+      return _decodeHttpResponse(response, allowEmptyBody: allowEmptyBody);
     } on SearchException {
       rethrow;
     } catch (_) {
@@ -142,7 +146,10 @@ class SearchService {
     }
   }
 
-  Map<String, dynamic> _decodeHttpResponse(http.Response response) {
+  Map<String, dynamic> _decodeHttpResponse(
+    http.Response response, {
+    bool allowEmptyBody = false,
+  }) {
     Map<String, dynamic> body = {};
     if (response.bodyBytes.isNotEmpty) {
       try {
@@ -167,6 +174,10 @@ class SearchService {
     }
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.statusCode == 204 ||
+          (allowEmptyBody && response.bodyBytes.isEmpty)) {
+        return const {'status': true};
+      }
       if (body.isEmpty) {
         throw const SearchException('Format respons server tidak valid.');
       }
