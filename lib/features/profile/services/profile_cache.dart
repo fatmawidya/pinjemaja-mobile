@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:pinjem_aja_mobile/features/profile/models/profile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -67,6 +68,11 @@ class ProfileCache {
       await prefs.remove(_key);
     } catch (e) {
       debugPrint('ProfileCache.clear gagal: $e');
+    }
+    try {
+      await DefaultCacheManager().emptyCache(); // hapus foto avatar di disk
+    } catch (e) {
+      debugPrint('Hapus cache gambar gagal: $e');
     }
   }
 }
