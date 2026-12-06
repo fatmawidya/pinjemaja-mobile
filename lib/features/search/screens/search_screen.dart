@@ -522,9 +522,11 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildQuickCategoryChips() {
     final allSelected = _filter.categories.isEmpty;
+    final chipHeight =
+        16.0 + MediaQuery.textScalerOf(context).scale(20.0).ceilToDouble();
 
     return SizedBox(
-      height: 34,
+      height: chipHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _availableCategories.length + 1,
@@ -810,12 +812,16 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ),
         const SizedBox(width: 8),
-        const Text(
-          'Barang Ditemukan',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: AppColors.primary,
+        const Expanded(
+          child: Text(
+            'Barang Ditemukan',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.primary,
+            ),
           ),
         ),
       ],
@@ -900,13 +906,18 @@ class _SearchScreenState extends State<SearchScreen> {
       ];
     }
 
+    final textScaler = MediaQuery.textScalerOf(context);
+    // Tinggi tetap (border 2 + padding 20 + foto 108 + jarak 19 = 149px)
+    // ditambah ruang teks dinamis agar kartu tidak overflow pada font sistem besar.
+    final cardMainAxisExtent = 149.0 + textScaler.scale(92.0).ceilToDouble();
+
     return [
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 220,
-            mainAxisExtent: 236,
+            mainAxisExtent: cardMainAxisExtent,
             mainAxisSpacing: 14,
             crossAxisSpacing: 14,
           ),

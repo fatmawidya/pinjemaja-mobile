@@ -638,5 +638,113 @@ void main() {
       expect(find.text('Sedang dipinjam'), findsOneWidget);
       expect(find.text('Rp35.000 / hari'), findsOneWidget);
     });
+
+    testWidgets(
+        'grid SearchScreen tidak overflow pada lebar 320px dengan TextScaler 1.3x',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/search/locations/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'locations': ['Jakarta Selatan'],
+              'user_city': null,
+              'categories': [
+                {'code': 'game', 'label': 'Game'},
+                {'code': 'elektronik', 'label': 'Elektronik'},
+              ],
+              'conditions': [
+                {'code': 'baik', 'label': 'Baik'},
+              ],
+            }),
+            200,
+          );
+        }
+
+        if (request.url.path == '/api/search/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': 2,
+              'user_city': null,
+              'items': [
+                {
+                  'id': 'ov-1',
+                  'name': 'Nintendo Switch OLED 64GB Edisi Spesial Lengkap',
+                  'description': 'Lengkap dengan dock dan kabel HDMI',
+                  'category': 'game',
+                  'category_display': 'Game',
+                  'price': 35000,
+                  'formatted_price': 'Rp35.000',
+                  'location': 'Jakarta Selatan',
+                  'condition': 'baik',
+                  'condition_display': 'Baik',
+                  'status': 'tersedia',
+                  'status_display': 'Tersedia',
+                  'is_available': true,
+                  'image_url': null,
+                  'owner_username': 'celine',
+                },
+                {
+                  'id': 'ov-2',
+                  'name': 'Proyektor Mini HY300 HD Portable Wifi',
+                  'description': 'Proyektor mini HD',
+                  'category': 'elektronik',
+                  'category_display': 'Elektronik',
+                  'price': 20000,
+                  'formatted_price': 'Rp20.000',
+                  'location': 'Jakarta Selatan',
+                  'condition': 'baru',
+                  'condition_display': 'Baru',
+                  'status': 'dipinjam',
+                  'status_display': 'Terpinjam',
+                  'is_available': false,
+                  'image_url': null,
+                  'owner_username': 'della',
+                },
+              ],
+              'history': [],
+            }),
+            200,
+          );
+        }
+
+        return http.Response('{}', 404);
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: SearchScreen(
+            title: 'Search',
+            icon: Icons.search,
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Nintendo Switch OLED 64GB Edisi Spesial Lengkap'),
+        findsOneWidget,
+      );
+      expect(find.text('Sedang dipinjam'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

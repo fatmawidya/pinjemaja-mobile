@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/config/api_config.dart';
@@ -93,7 +93,7 @@ class SearchService {
       headers.addAll(request.headers);
       headers.removeWhere((k, _) => k.toLowerCase() == 'content-type');
       if (kIsWeb) {
-        // Browser menolak header Cookie manual; kredensial dikirim lewat withCredentials.
+        // Browser melarang set header Cookie manual pada fetch/XHR; sesi dikirim via withCredentials.
         headers.removeWhere((k, _) => k.toLowerCase() == 'cookie');
       }
     }
@@ -128,7 +128,9 @@ class SearchService {
     if (kIsWeb && httpClient == null) {
       try {
         (client as dynamic).withCredentials = true;
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('SearchService: gagal mengatur withCredentials di web: $e');
+      }
     }
     try {
       final response = await action(client);
