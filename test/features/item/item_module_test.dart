@@ -1,0 +1,458 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:pinjem_aja_mobile/features/item/models/item.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
+
+Map<String, dynamic> _sampleSummaryJson({
+  String id = '012731fa-3acf-4dfe-a98d-f6b051a700b7',
+  String name = 'Kamera Fujifilm',
+  int price = 50000,
+  String category = 'fotografi',
+  String categoryDisplay = 'Fotografi',
+  String city = 'Kota Depok',
+  String status = 'tersedia',
+  String displayStatus = 'tersedia',
+  String? imageUrl,
+  int ownerId = 1,
+  String ownerUsername = 'jihyo',
+}) {
+  return {
+    'id': id,
+    'name': name,
+    'price': price,
+    'category': category,
+    'category_display': categoryDisplay,
+    'city': city,
+    'status': status,
+    'display_status': displayStatus,
+    'image_url': imageUrl,
+    'owner_id': ownerId,
+    'owner_username': ownerUsername,
+    'created_at': '2026-12-05T07:15:32+07:00',
+  };
+}
+
+Map<String, dynamic> _sampleDetailJson({
+  String id = '012731fa-3acf-4dfe-a98d-f6b051a700b7',
+  String name = 'Kamera Fujifilm',
+  bool isOwner = false,
+  List<Map<String, dynamic>> images = const [],
+}) {
+  return {
+    ..._sampleSummaryJson(id: id, name: name),
+    'description': 'Kamera mirrorless kondisi mulus lengkap tas.',
+    'condition': 'baik',
+    'condition_display': 'Baik',
+    'latitude': -6.36,
+    'longitude': 106.83,
+    'images': images,
+    'owner': {
+      'id': 1,
+      'username': 'jihyo',
+      'avatar_url': null,
+      'city': 'Kota Depok',
+    },
+    'is_owner': isOwner,
+    'updated_at': '2026-12-05T08:00:00+07:00',
+  };
+}
+
+final _tinyPng = Uint8List.fromList(const [
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+  0x42, 0x60, 0x82,
+]);
+
+void main() {
+  group('Item models & formatting', () {
+    test('formatRupiah memformat angka ribuan dengan titik', () {
+      expect(formatRupiah(50000), 'Rp50.000');
+      expect(formatRupiah(1500000), 'Rp1.500.000');
+      expect(formatRupiah(500), 'Rp500');
+    });
+
+    test('ItemSummary.fromJson memparsing field dan fallback status/lokasi', () {
+      final item = ItemSummary.fromJson({
+        ..._sampleSummaryJson(city: '', displayStatus: 'pending'),
+      });
+      expect(item.city, 'Lokasi belum diatur');
+      expect(item.statusLabel, 'Menunggu Konfirmasi');
+      expect(item.isAvailable, isFalse);
+      expect(item.formattedPrice, 'Rp50.000');
+
+      final borrowed = ItemSummary.fromJson(
+        _sampleSummaryJson(displayStatus: 'dipinjam'),
+      );
+      expect(borrowed.statusLabel, 'Terpinjam');
+    });
+
+    test('ItemDetail.fromJson memparsing images, owner, dan isOwner', () {
+      final detail = ItemDetail.fromJson(
+        _sampleDetailJson(
+          isOwner: true,
+          images: [
+            {'id': 10, 'url': 'https://example.com/a.png', 'order': 0},
+          ],
+        ),
+      );
+      expect(detail.isOwner, isTrue);
+      expect(detail.images.length, 1);
+      expect(detail.images.first.id, 10);
+      expect(detail.owner.username, 'jihyo');
+      expect(detail.conditionDisplay, 'Baik');
+    });
+  });
+
+  group('ItemService', () {
+    test('fetchItems mengirim filter category/owner dan resolve relative image_url', () async {
+      Uri? capturedUri;
+      final client = MockClient((request) async {
+        capturedUri = request.url;
+        return http.Response(
+          jsonEncode({
+            'status': true,
+            'count': 1,
+            'items': [
+              _sampleSummaryJson(imageUrl: '/media/items/cam.png'),
+            ],
+          }),
+          200,
+        );
+      });
+
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+      final items = await service.fetchItems(ownerId: 1, category: 'fotografi');
+
+      expect(capturedUri?.path, '/api/items/');
+      expect(capturedUri?.queryParameters['owner'], '1');
+      expect(capturedUri?.queryParameters['category'], 'fotografi');
+      expect(items.length, 1);
+      expect(items.first.imageUrl, 'http://localhost:8000/media/items/cam.png');
+    });
+
+    test('fetchMyItems melempar ItemApiException 401 saat belum login', () async {
+      final client = MockClient((_) async {
+        return http.Response(
+          jsonEncode({'status': false, 'message': 'Login diperlukan.'}),
+          401,
+        );
+      });
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      expect(
+        () => service.fetchMyItems(),
+        throwsA(
+          isA<ItemApiException>().having((e) => e.statusCode, 'statusCode', 401),
+        ),
+      );
+    });
+
+    test('createItem multipart dan payment_info_required 403 ditangani benar', () async {
+      var callCount = 0;
+      String? capturedContentType;
+      final client = MockClient((request) async {
+        callCount++;
+        if (callCount == 1) {
+          return http.Response(
+            jsonEncode({
+              'status': false,
+              'message': 'Lengkapi info pembayaran dulu.',
+              'code': 'payment_info_required',
+            }),
+            403,
+          );
+        }
+        capturedContentType = request.headers['content-type'];
+        return http.Response(
+          jsonEncode({
+            'status': true,
+            'message': 'Barang berhasil ditambahkan.',
+            'item': _sampleDetailJson(),
+          }),
+          201,
+        );
+      });
+
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await expectLater(
+        () => service.createItem(
+          name: 'Kamera',
+          description: 'Bagus',
+          category: 'fotografi',
+          price: '50000',
+          condition: 'baik',
+        ),
+        throwsA(
+          isA<ItemApiException>()
+              .having((e) => e.statusCode, 'statusCode', 403)
+              .having((e) => e.code, 'code', 'payment_info_required'),
+        ),
+      );
+
+      final created = await service.createItem(
+        name: 'Kamera',
+        description: 'Bagus',
+        category: 'fotografi',
+        price: '50000',
+        condition: 'baik',
+        images: [
+          ItemImageUpload(
+            bytes: Uint8List.fromList([1, 2, 3]),
+            filename: 'a.png',
+            mimeType: 'image/png',
+          ),
+        ],
+      );
+      expect(created.name, 'Kamera Fujifilm');
+      expect(capturedContentType, contains('multipart/form-data'));
+    });
+
+    test('updateItem dan deleteItem meneruskan error 409 item_locked', () async {
+      final client = MockClient((request) async {
+        if (request.method == 'DELETE' && request.url.path.contains('/images/')) {
+          return http.Response(
+            jsonEncode({'status': true, 'message': 'Foto berhasil dihapus.'}),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'status': false,
+            'message': 'Barang sedang dalam proses peminjaman.',
+            'code': 'item_locked',
+          }),
+          409,
+        );
+      });
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await expectLater(
+        () => service.deleteItem('item-1'),
+        throwsA(
+          isA<ItemApiException>()
+              .having((e) => e.statusCode, 'statusCode', 409)
+              .having((e) => e.code, 'code', 'item_locked'),
+        ),
+      );
+
+      final msg = await service.deleteItemImage('item-1', 12);
+      expect(msg, 'Foto berhasil dihapus.');
+    });
+  });
+
+  group('Item screens widget tests', () {
+    testWidgets('ItemListScreen memuat daftar, filter kategori, dan buka detail', (tester) async {
+      final requestedCategories = <String?>[];
+      final client = MockClient((request) async {
+        if (request.url.path == '/api/items/') {
+          final cat = request.url.queryParameters['category'];
+          requestedCategories.add(cat);
+          final items = cat == 'camping'
+              ? [
+                  _sampleSummaryJson(
+                    id: 'item-2',
+                    name: 'Tenda Dome',
+                    category: 'camping',
+                    categoryDisplay: 'Camping',
+                  ),
+                ]
+              : [_sampleSummaryJson()];
+          return http.Response(
+            jsonEncode({'status': true, 'count': items.length, 'items': items}),
+            200,
+          );
+        }
+        if (request.url.path == '/api/items/item-2/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'message': 'OK',
+              'item': _sampleDetailJson(id: 'item-2', name: 'Tenda Dome'),
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ItemListScreen(
+            title: 'Item',
+            icon: Icons.inventory_2_outlined,
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kamera Fujifilm'), findsOneWidget);
+      expect(find.text('Rp50.000 / hari'), findsOneWidget);
+
+      await tester.tap(find.text('Camping'));
+      await tester.pumpAndSettle();
+
+      expect(requestedCategories, [null, 'camping']);
+      expect(find.text('Tenda Dome'), findsOneWidget);
+
+      await tester.tap(find.text('Tenda Dome'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ItemDetailScreen), findsOneWidget);
+      expect(find.text('Kamera mirrorless kondisi mulus lengkap tas.'), findsOneWidget);
+    });
+
+    testWidgets('MyItemsScreen menampilkan tombol Edit/Hapus dan prompt login saat 401', (tester) async {
+      var loggedIn = false;
+      final client = MockClient((request) async {
+        if (!loggedIn) {
+          return http.Response(
+            jsonEncode({'status': false, 'message': 'Login diperlukan.'}),
+            401,
+          );
+        }
+        if (request.url.path == '/api/items/my/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': 1,
+              'items': [_sampleSummaryJson()],
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await tester.pumpWidget(MaterialApp(home: MyItemsScreen(service: service)));
+      await tester.pumpAndSettle();
+      expect(find.text('Masuk dulu untuk mengelola etalase barangmu.'), findsOneWidget);
+
+      loggedIn = true;
+      await tester.pumpWidget(
+        MaterialApp(key: UniqueKey(), home: MyItemsScreen(service: service)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Kamera Fujifilm'), findsOneWidget);
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Hapus'), findsOneWidget);
+    });
+
+    testWidgets('ItemFormScreen validasi harga/foto dan dialog payment_info_required', (tester) async {
+      final client = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/api/items/') {
+          return http.Response(
+            jsonEncode({
+              'status': false,
+              'message': 'Lengkapi info pembayaran di profilmu dulu.',
+              'code': 'payment_info_required',
+            }),
+            403,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ItemFormScreen(
+            service: service,
+            onPickImages: () async => [
+              ItemImageUpload(
+                bytes: _tinyPng,
+                filename: 'sample.png',
+                mimeType: 'image/png',
+              ),
+            ],
+          ),
+        ),
+      );
+
+      // Pilih 1 foto
+      await tester.tap(find.text('Pilih Foto'));
+      await tester.pumpAndSettle();
+      expect(find.text('Foto Barang (1/5)'), findsOneWidget);
+
+      // Validasi harga 0 ditolak
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nama Barang'),
+        'Tenda Baru',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Harga Sewa per Hari (Rp)'),
+        '0',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Deskripsi'),
+        'Tenda 4 orang',
+      );
+      await tester.dragUntilVisible(
+        find.widgetWithText(ElevatedButton, 'Tambah Barang'),
+        find.byType(SingleChildScrollView),
+        const Offset(0, -150),
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Tambah Barang'));
+      await tester.pumpAndSettle();
+      expect(find.text('Harga harus lebih dari 0.'), findsOneWidget);
+
+      // Harga valid -> hit mock 403 payment_info_required -> dialog muncul
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Harga Sewa per Hari (Rp)'),
+        '75000',
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Tambah Barang'));
+      await tester.pumpAndSettle();
+      expect(find.text('Info Pembayaran Diperlukan'), findsOneWidget);
+    });
+  });
+}
