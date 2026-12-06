@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
+import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/main.dart';
 import 'package:provider/provider.dart';
 
@@ -12,8 +14,6 @@ import '../services/search_service.dart';
 import '../widgets/search_empty_state.dart';
 import '../widgets/search_filter_sheet.dart';
 import '../widgets/search_item_card.dart';
-
-const Color _dangerColor = Color(0xFFC81414);
 
 class SearchScreen extends StatefulWidget {
   final IconData icon;
@@ -38,6 +38,10 @@ class _SearchScreenState extends State<SearchScreen> {
   final TextEditingController _searchController = TextEditingController();
   Timer? _debounce;
 
+  AuthProvider? _authProvider;
+  AuthStatus? _lastAuthStatus;
+  Object? _lastAuthUserId;
+
   SearchFilter _filter = const SearchFilter();
   List<SearchItem> _items = const [];
   List<SearchHistoryItem> _history = const [];
@@ -49,18 +53,36 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _isLoading = true;
   String? _errorMessage;
   int _requestSequence = 0;
+  int _optionsSequence = 0;
+  int _historySequence = 0;
 
   @override
   void initState() {
     super.initState();
     _service = widget.service ?? SearchService();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadInitialData();
+      if (mounted) {
+        _loadInitialData();
+      }
     });
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextAuth = _tryReadAuthProvider();
+    if (nextAuth != _authProvider) {
+      _authProvider?.removeListener(_handleAuthChanged);
+      _authProvider = nextAuth;
+      _lastAuthStatus = nextAuth?.status;
+      _lastAuthUserId = nextAuth?.user?['id'];
+      _authProvider?.addListener(_handleAuthChanged);
+    }
+  }
+
+  @override
   void dispose() {
+    _authProvider?.removeListener(_handleAuthChanged);
     _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -72,6 +94,41 @@ class _SearchScreenState extends State<SearchScreen> {
     } catch (_) {
       return null;
     }
+  }
+
+  AuthProvider? _tryReadAuthProvider() {
+    try {
+      return Provider.of<AuthProvider>(context, listen: false);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _handleAuthChanged() {
+    final nextStatus = _authProvider?.status;
+    final nextUserId = _authProvider?.user?['id'];
+    if (nextStatus == _lastAuthStatus && nextUserId == _lastAuthUserId) {
+      return;
+    }
+    _lastAuthStatus = nextStatus;
+    _lastAuthUserId = nextUserId;
+
+    // Batalkan respons in-flight milik akun sebelumnya agar tidak membocorkan state.
+    _requestSequence++;
+    _optionsSequence++;
+    _historySequence++;
+
+    if (!mounted) return;
+    setState(() {
+      if (nextStatus != AuthStatus.loggedIn) {
+        _history = const [];
+        _userCity = null;
+        if (_filter.nearbyOnly) {
+          _filter = _filter.copyWith(nearbyOnly: false);
+        }
+      }
+    });
+    _loadInitialData();
   }
 
   Future<void> _loadInitialData() async {
@@ -96,17 +153,19 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _fetchFilterOptions() async {
+    final currentSeq = ++_optionsSequence;
     try {
       final options = await _service.fetchFilterOptions(
         request: _tryReadCookieRequest(),
       );
-      if (!mounted) return;
+      if (!mounted || currentSeq != _optionsSequence) return;
       setState(() {
         _availableLocations = options.locations;
         _availableCategories = _orderCategories(options.categories);
         _availableConditions = options.conditions;
-        if (options.userCity != null) {
-          _userCity = options.userCity;
+        _userCity = options.userCity;
+        if (_userCity == null && _filter.nearbyOnly) {
+          _filter = _filter.copyWith(nearbyOnly: false);
         }
       });
     } catch (_) {
@@ -116,6 +175,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _performSearch({bool showLoader = true}) async {
     final currentSeq = ++_requestSequence;
+    _historySequence++;
     if (showLoader && mounted) {
       setState(() {
         _isLoading = true;
@@ -132,8 +192,9 @@ class _SearchScreenState extends State<SearchScreen> {
       setState(() {
         _items = result.items;
         _history = result.history;
-        if (result.userCity != null) {
-          _userCity = result.userCity;
+        _userCity = result.userCity;
+        if (_userCity == null && _filter.nearbyOnly) {
+          _filter = _filter.copyWith(nearbyOnly: false);
         }
         _isLoading = false;
         _errorMessage = null;
@@ -230,17 +291,29 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _deleteSingleHistory(SearchHistoryItem item) async {
+    final currentSeq = ++_historySequence;
     try {
       final updated = await _service.deleteHistory(
         item.id,
         request: _tryReadCookieRequest(),
       );
-      if (!mounted) return;
+      if (!mounted || currentSeq != _historySequence) return;
       setState(() {
         _history = updated;
       });
+    } on SearchException catch (e) {
+      if (!mounted || currentSeq != _historySequence) return;
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        setState(() {
+          _history = const [];
+          _userCity = null;
+        });
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || currentSeq != _historySequence) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Gagal menghapus riwayat pencarian.')),
       );
@@ -248,164 +321,45 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _clearAllHistory() async {
+    final currentSeq = ++_historySequence;
     try {
       await _service.clearHistory(request: _tryReadCookieRequest());
-      if (!mounted) return;
+      if (!mounted || currentSeq != _historySequence) return;
       setState(() {
         _history = const [];
       });
+    } on SearchException catch (e) {
+      if (!mounted || currentSeq != _historySequence) return;
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        setState(() {
+          _history = const [];
+          _userCity = null;
+        });
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || currentSeq != _historySequence) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Gagal membersihkan riwayat pencarian.')),
       );
     }
   }
 
-  void _handleItemTap(SearchItem item) {
+  Future<void> _handleItemTap(SearchItem item) async {
     if (widget.onItemTap != null) {
       widget.onItemTap!(item);
       return;
     }
-    _showItemPreviewSheet(item);
-  }
-
-  void _showItemPreviewSheet(SearchItem item) {
-    showModalBottomSheet<void>(
-      context: context,
-      constraints: const BoxConstraints(maxWidth: 520),
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.border,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.accent,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        item.statusDisplay,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      item.categoryDisplay,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  item.name,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.text,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${item.formattedPrice} / hari',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: _dangerColor,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _metaRow('Kondisi', item.conditionDisplay),
-                _metaRow('Lokasi', item.location),
-                if (item.ownerUsername.isNotEmpty)
-                  _metaRow('Pemilik', '@${item.ownerUsername}'),
-                if (item.description.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    item.description,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppColors.muted,
-                      height: 1.45,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Tutup'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _metaRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 72,
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 12, color: AppColors.muted),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.text,
-              ),
-            ),
-          ),
-        ],
+    final changed = await Navigator.of(context).push<dynamic>(
+      MaterialPageRoute(
+        builder: (_) => ItemDetailScreen(itemId: item.id),
       ),
     );
+    if (changed == true && mounted) {
+      await _performSearch(showLoader: false);
+    }
   }
 
   @override
@@ -568,9 +522,11 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildQuickCategoryChips() {
     final allSelected = _filter.categories.isEmpty;
+    final chipHeight =
+        16.0 + MediaQuery.textScalerOf(context).scale(20.0).ceilToDouble();
 
     return SizedBox(
-      height: 34,
+      height: chipHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _availableCategories.length + 1,
@@ -762,7 +718,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: _dangerColor,
+                  color: AppColors.danger,
                 ),
               ),
             ),
@@ -856,12 +812,16 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ),
         const SizedBox(width: 8),
-        const Text(
-          'Barang Ditemukan',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: AppColors.primary,
+        const Expanded(
+          child: Text(
+            'Barang Ditemukan',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.primary,
+            ),
           ),
         ),
       ],
@@ -900,7 +860,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       const Icon(
                         Icons.wifi_off_rounded,
                         size: 36,
-                        color: _dangerColor,
+                        color: AppColors.danger,
                       ),
                       const SizedBox(height: 10),
                       Text(
@@ -946,13 +906,18 @@ class _SearchScreenState extends State<SearchScreen> {
       ];
     }
 
+    final textScaler = MediaQuery.textScalerOf(context);
+    // Tinggi tetap (border 2 + padding 20 + foto 108 + jarak 19 = 149px)
+    // ditambah ruang teks dinamis agar kartu tidak overflow pada font sistem besar.
+    final cardMainAxisExtent = 149.0 + textScaler.scale(92.0).ceilToDouble();
+
     return [
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 220,
-            mainAxisExtent: 274,
+            mainAxisExtent: cardMainAxisExtent,
             mainAxisSpacing: 14,
             crossAxisSpacing: 14,
           ),

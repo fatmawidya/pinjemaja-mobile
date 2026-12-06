@@ -4,10 +4,39 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
+import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
+import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
 import 'package:pinjem_aja_mobile/features/search/models/search_filter.dart';
 import 'package:pinjem_aja_mobile/features/search/models/search_item.dart';
 import 'package:pinjem_aja_mobile/features/search/screens/search_screen.dart';
 import 'package:pinjem_aja_mobile/features/search/services/search_service.dart';
+import 'package:pinjem_aja_mobile/features/search/widgets/search_item_card.dart';
+import 'package:provider/provider.dart';
+
+class _FakeCookieRequest extends CookieRequest {
+  bool initCalled = false;
+
+  _FakeCookieRequest({Map<String, String>? initialHeaders}) {
+    if (initialHeaders != null) {
+      headers.addAll(initialHeaders);
+    }
+  }
+
+  @override
+  Future<void> init() async {
+    initCalled = true;
+    headers['cookie'] = 'sessionid=fake-session-123';
+  }
+}
+
+class _StubAuthService extends AuthService {
+  _StubAuthService() : super(_FakeCookieRequest());
+
+  @override
+  Future<void> logout() async {}
+}
 
 void main() {
   group('SearchFilter & SearchItem models', () {
@@ -122,14 +151,90 @@ void main() {
       expect(options.locations, contains('Jakarta Selatan'));
       expect(options.userCity, 'Jakarta Selatan');
 
-      final result = await service.searchItems(const SearchFilter(query: 'switch'));
+      final result =
+          await service.searchItems(const SearchFilter(query: 'switch'));
       expect(result.count, 1);
-      expect(result.items.first.imageUrl, 'http://localhost:8000/media/items/switch.jpg');
+      expect(
+        result.items.first.imageUrl,
+        'http://localhost:8000/media/items/switch.jpg',
+      );
       expect(result.history.first.keyword, 'switch');
     });
 
-    test('searchItems melempar SearchException pada respons 400', () async {
+    test('searchItems meneruskan cookie dari CookieRequest setelah init()',
+        () async {
+      String? capturedCookie;
+      final fakeReq = _FakeCookieRequest();
       final mockClient = MockClient((request) async {
+        capturedCookie = request.headers['cookie'];
+        return http.Response(
+          jsonEncode({
+            'status': true,
+            'count': 0,
+            'user_city': 'Depok',
+            'items': [],
+            'history': [],
+          }),
+          200,
+        );
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      final res = await service.searchItems(
+        const SearchFilter(nearbyOnly: true),
+        request: fakeReq,
+      );
+      expect(fakeReq.initCalled, isTrue);
+      expect(capturedCookie, 'sessionid=fake-session-123');
+      expect(res.userCity, 'Depok');
+    });
+
+    test('deleteHistory melempar SearchException 401 saat belum login',
+        () async {
+      final mockClient = MockClient((request) async {
+        return http.Response(
+          jsonEncode({'detail': 'Authentication credentials were not provided.'}),
+          401,
+        );
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      await expectLater(
+        service.deleteHistory(1),
+        throwsA(
+          isA<SearchException>().having((e) => e.statusCode, 'statusCode', 401),
+        ),
+      );
+    });
+
+    test('clearHistory dan deleteHistory menerima respons 204 body kosong',
+        () async {
+      final mockClient = MockClient((request) async {
+        expect(request.method, 'DELETE');
+        return http.Response('', 204);
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      await expectLater(service.clearHistory(), completes);
+      final remaining = await service.deleteHistory(5);
+      expect(remaining, isEmpty);
+    });
+
+    test('searchItems melempar SearchException pada respons 400 dan HTML 502',
+        () async {
+      final badRequestClient = MockClient((request) async {
         return http.Response(
           jsonEncode({
             'status': false,
@@ -144,18 +249,38 @@ void main() {
 
       final service = SearchService(
         baseUrl: 'http://localhost:8000',
-        httpClient: mockClient,
+        httpClient: badRequestClient,
       );
 
-      expect(
-        () => service.searchItems(const SearchFilter(minPrice: 50000, maxPrice: 10000)),
-        throwsA(isA<SearchException>()),
+      await expectLater(
+        service.searchItems(
+          const SearchFilter(minPrice: 50000, maxPrice: 10000),
+        ),
+        throwsA(
+          isA<SearchException>().having((e) => e.statusCode, 'statusCode', 400),
+        ),
+      );
+
+      final htmlErrorClient = MockClient((request) async {
+        return http.Response('<html>Bad Gateway</html>', 502);
+      });
+      final htmlService = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: htmlErrorClient,
+      );
+
+      await expectLater(
+        htmlService.searchItems(const SearchFilter()),
+        throwsA(
+          isA<SearchException>().having((e) => e.statusCode, 'statusCode', 502),
+        ),
       );
     });
   });
 
-  group('SearchScreen widget tests', () {
-    testWidgets('menampilkan daftar barang, riwayat, dan empty state', (tester) async {
+  group('SearchScreen widget & integration tests', () {
+    testWidgets('menampilkan daftar barang, riwayat, dan empty state',
+        (tester) async {
       var returnEmpty = false;
       final capturedQueries = <Map<String, String>>[];
 
@@ -277,6 +402,349 @@ void main() {
       expect(capturedQueries.last['condition'], 'baik');
       expect(find.text('Barang Tidak Ditemukan'), findsOneWidget);
       expect(find.text('Reset Semua Filter'), findsOneWidget);
+    });
+
+    testWidgets('tap kartu barang membuka ItemDetailScreen dengan itemId benar',
+        (tester) async {
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/search/locations/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'locations': ['Depok'],
+              'user_city': null,
+              'categories': [
+                {'code': 'game', 'label': 'Game'},
+              ],
+              'conditions': [
+                {'code': 'baik', 'label': 'Baik'},
+              ],
+            }),
+            200,
+          );
+        }
+
+        if (request.url.path == '/api/search/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': 1,
+              'user_city': null,
+              'items': [
+                {
+                  'id': 'uuid-item-42',
+                  'name': 'Kamera Sony A6400',
+                  'description': 'Siap pakai',
+                  'category': 'fotografi',
+                  'category_display': 'Fotografi',
+                  'price': 55000,
+                  'formatted_price': 'Rp55.000',
+                  'location': 'Depok',
+                  'condition': 'baik',
+                  'condition_display': 'Baik',
+                  'status': 'tersedia',
+                  'status_display': 'Tersedia',
+                  'is_available': true,
+                  'image_url': null,
+                  'owner_username': 'della',
+                },
+              ],
+              'history': [],
+            }),
+            200,
+          );
+        }
+
+        return http.Response('{}', 404);
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SearchScreen(
+            title: 'Search',
+            icon: Icons.search,
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Kamera Sony A6400'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final detailFinder = find.byType(ItemDetailScreen);
+      expect(detailFinder, findsOneWidget);
+      final detailWidget = tester.widget<ItemDetailScreen>(detailFinder);
+      expect(detailWidget.itemId, 'uuid-item-42');
+    });
+
+    testWidgets('logout AuthProvider membersihkan riwayat dan kota pengguna',
+        (tester) async {
+      final authProvider = AuthProvider(_StubAuthService())
+        ..status = AuthStatus.loggedIn
+        ..user = {'id': 10, 'username': 'celine'};
+
+      final mockClient = MockClient((request) async {
+        final loggedIn = authProvider.isLoggedIn;
+        if (request.url.path == '/api/search/locations/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'locations': ['Depok'],
+              'user_city': loggedIn ? 'Depok' : null,
+              'categories': [
+                {'code': 'game', 'label': 'Game'},
+              ],
+              'conditions': [
+                {'code': 'baik', 'label': 'Baik'},
+              ],
+            }),
+            200,
+          );
+        }
+
+        if (request.url.path == '/api/search/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': 0,
+              'user_city': loggedIn ? 'Depok' : null,
+              'items': [],
+              'history': loggedIn
+                  ? [
+                      {'id': 9, 'keyword': 'switch'},
+                    ]
+                  : [],
+            }),
+            200,
+          );
+        }
+
+        return http.Response('{}', 404);
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AuthProvider>.value(
+          value: authProvider,
+          child: MaterialApp(
+            home: SearchScreen(
+              title: 'Search',
+              icon: Icons.search,
+              service: service,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pencarian Terakhir'), findsOneWidget);
+      expect(find.text('switch'), findsOneWidget);
+
+      await authProvider.logout();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pencarian Terakhir'), findsNothing);
+      expect(find.text('switch'), findsNothing);
+    });
+
+    testWidgets(
+        'SearchItemCard menampilkan banner status hanya saat tidak tersedia sesuai Figma',
+        (tester) async {
+      const availableItem = SearchItem(
+        id: '1',
+        name: 'Nintendo Switch OLED',
+        description: 'Mulus',
+        category: 'game',
+        categoryDisplay: 'Game',
+        price: 35000,
+        formattedPrice: 'Rp35.000',
+        location: 'Jakarta Selatan',
+        condition: 'baik',
+        conditionDisplay: 'Baik',
+        status: 'tersedia',
+        statusDisplay: 'Tersedia',
+        isAvailable: true,
+      );
+      const pendingItem = SearchItem(
+        id: '2',
+        name: 'Meta Quest 3 VR',
+        description: 'Lengkap',
+        category: 'game',
+        categoryDisplay: 'Game',
+        price: 30000,
+        formattedPrice: 'Rp30.000',
+        location: 'Jakarta Selatan',
+        condition: 'baru',
+        conditionDisplay: 'Baru',
+        status: 'pending',
+        statusDisplay: 'Menunggu Konfirmasi',
+        isAvailable: false,
+      );
+      const borrowedItem = SearchItem(
+        id: '3',
+        name: 'Proyektor Mini HY300',
+        description: 'HD',
+        category: 'elektronik',
+        categoryDisplay: 'Elektronik',
+        price: 20000,
+        formattedPrice: 'Rp20.000',
+        location: 'Jakarta Selatan',
+        condition: 'baik',
+        conditionDisplay: 'Baik',
+        status: 'dipinjam',
+        statusDisplay: 'Terpinjam',
+        isAvailable: false,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: const [
+                SizedBox(
+                  width: 180,
+                  height: 236,
+                  child: SearchItemCard(item: availableItem),
+                ),
+                SizedBox(
+                  width: 180,
+                  height: 236,
+                  child: SearchItemCard(item: pendingItem),
+                ),
+                SizedBox(
+                  width: 180,
+                  height: 236,
+                  child: SearchItemCard(item: borrowedItem),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Tersedia'), findsNothing);
+      expect(find.text('Sedang diproses'), findsOneWidget);
+      expect(find.text('Sedang dipinjam'), findsOneWidget);
+      expect(find.text('Rp35.000 / hari'), findsOneWidget);
+    });
+
+    testWidgets(
+        'grid SearchScreen tidak overflow pada lebar 320px dengan TextScaler 1.3x',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/search/locations/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'locations': ['Jakarta Selatan'],
+              'user_city': null,
+              'categories': [
+                {'code': 'game', 'label': 'Game'},
+                {'code': 'elektronik', 'label': 'Elektronik'},
+              ],
+              'conditions': [
+                {'code': 'baik', 'label': 'Baik'},
+              ],
+            }),
+            200,
+          );
+        }
+
+        if (request.url.path == '/api/search/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': 2,
+              'user_city': null,
+              'items': [
+                {
+                  'id': 'ov-1',
+                  'name': 'Nintendo Switch OLED 64GB Edisi Spesial Lengkap',
+                  'description': 'Lengkap dengan dock dan kabel HDMI',
+                  'category': 'game',
+                  'category_display': 'Game',
+                  'price': 35000,
+                  'formatted_price': 'Rp35.000',
+                  'location': 'Jakarta Selatan',
+                  'condition': 'baik',
+                  'condition_display': 'Baik',
+                  'status': 'tersedia',
+                  'status_display': 'Tersedia',
+                  'is_available': true,
+                  'image_url': null,
+                  'owner_username': 'celine',
+                },
+                {
+                  'id': 'ov-2',
+                  'name': 'Proyektor Mini HY300 HD Portable Wifi',
+                  'description': 'Proyektor mini HD',
+                  'category': 'elektronik',
+                  'category_display': 'Elektronik',
+                  'price': 20000,
+                  'formatted_price': 'Rp20.000',
+                  'location': 'Jakarta Selatan',
+                  'condition': 'baru',
+                  'condition_display': 'Baru',
+                  'status': 'dipinjam',
+                  'status_display': 'Terpinjam',
+                  'is_available': false,
+                  'image_url': null,
+                  'owner_username': 'della',
+                },
+              ],
+              'history': [],
+            }),
+            200,
+          );
+        }
+
+        return http.Response('{}', 404);
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: SearchScreen(
+            title: 'Search',
+            icon: Icons.search,
+            service: service,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Nintendo Switch OLED 64GB Edisi Spesial Lengkap'),
+        findsOneWidget,
+      );
+      expect(find.text('Sedang dipinjam'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }
