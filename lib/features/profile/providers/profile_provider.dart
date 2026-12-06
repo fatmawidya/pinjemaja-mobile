@@ -1,43 +1,87 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
 import 'package:pinjem_aja_mobile/features/profile/models/profile.dart';
+import 'package:pinjem_aja_mobile/features/profile/services/profile_cache.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/profile_service.dart';
 
 class ProfileProvider extends ChangeNotifier {
-  ProfileProvider(this._service);
+  ProfileProvider(this._service, {ProfileCache? cache})
+      : _cache = cache ?? ProfileCache();
 
   final ProfileService _service;
+  final ProfileCache _cache;
 
   Profile? profile;
   bool isLoading = false;
   bool isSaving = false;
   String? error;
-  String? refreshError; // gagal refresh, tapi data lama masih ditampilkan
+  String? refreshError; // refresh gagal karena server (5xx), data lama tetap tampil
   Map<String, List<String>> fieldErrors = {};
   bool sessionExpired = false;
-  int _epoch = 0; // naik setiap akun berganti / clear(); hasil request lama dibuang
+
+  /// true = data yang tampil belum dikonfirmasi server (dari cache,
+  /// atau refresh terakhir gagal karena jaringan).
+  bool isStale = false;
+  DateTime? lastSynced;
+
+  int _epoch = 0; // naik tiap akun berganti / clear(); hasil request lama dibuang
   int? _userId; // akun yang datanya sedang dipegang provider ini
+  Future<void> _cacheOp = Future.value();
+
+  /// Semua operasi cache berjalan berurutan agar tidak saling menimpa.
+  void _queueCache(Future<void> Function() op) {
+    _cacheOp = _cacheOp.then((_) => op()).catchError((_) {});
+  }
 
   Future<void> load() async {
     final epoch = _epoch;
+    final uid = _userId;
     isLoading = true;
     error = null;
     refreshError = null;
     notifyListeners();
+
+    // 1) tampilkan cache dulu (hanya milik akun yang sedang login)
+    if (profile == null && uid != null) {
+      final cached = await _cache.read(uid);
+      if (epoch != _epoch) return;
+      if (cached != null && profile == null) {
+        profile = cached.profile;
+        lastSynced = cached.savedAt;
+        isStale = true;
+        notifyListeners();
+      }
+    }
+
+    // 2) ambil data terbaru dari server
     try {
       final fresh = await _service.getMe();
-      if (epoch != _epoch) return; // akun berganti saat request jalan
-      if (_userId != null && fresh.userId != _userId) {
-        _reset(); // data milik akun lain: jangan tampilkan
-        notifyListeners(); // finally di bawah dilewati karena epoch sudah naik
+      if (epoch != _epoch) return;
+      if (uid != null && fresh.userId != uid) {
+        _reset(wipeCacheOf: uid); // data milik akun lain: jangan tampilkan
+        notifyListeners();
         return;
       }
       profile = fresh;
       sessionExpired = false;
+      isStale = false;
+      lastSynced = DateTime.now();
+      _queueCache(() => _cache.save(fresh));
     } on ApiException catch (e) {
       if (epoch != _epoch) return;
-      if (profile != null && e.statusCode != 401) {
-        refreshError = e.message; // data lama tetap tampil + banner
+      if (e.statusCode == 401) {
+        profile = null;
+        isStale = false;
+        if (uid != null) _queueCache(() => _cache.clear(uid));
+        _handle(e);
+      } else if (profile != null) {
+        if (e.statusCode == null) {
+          isStale = true; // jaringan: tampilkan banner offline
+        } else {
+          refreshError = e.message; // server error: banner merah
+        }
       } else {
         _handle(e);
       }
@@ -49,7 +93,13 @@ class ProfileProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> update(Map<String, String> fields, {AvatarUpload? avatar}) async {
+  Future<bool> update(Map<String, String> fields,
+      {AvatarUpload? avatar}) async {
+    if (isStale) {
+      error = 'Tidak bisa menyimpan saat offline. Muat ulang profil dulu.';
+      notifyListeners();
+      return false;
+    }
     final epoch = _epoch;
     isSaving = true;
     error = null;
@@ -59,6 +109,9 @@ class ProfileProvider extends ChangeNotifier {
       final saved = await _service.updateMe(fields, avatar: avatar);
       if (epoch != _epoch) return false;
       profile = saved;
+      isStale = false;
+      lastSynced = DateTime.now();
+      _queueCache(() => _cache.save(saved));
       return true;
     } on ApiException catch (e) {
       if (epoch != _epoch) return false;
@@ -72,10 +125,16 @@ class ProfileProvider extends ChangeNotifier {
     }
   }
 
+  /// Optimistic update: avatar hilang dulu di layar, rollback jika gagal.
   Future<bool> deleteAvatar() async {
     final previous = profile;
-    final epoch = _epoch;
     if (previous == null) return false;
+    if (isStale) {
+      error = 'Tidak bisa menghapus foto saat offline.';
+      notifyListeners();
+      return false;
+    }
+    final epoch = _epoch;
     profile = previous.copyWith(clearAvatar: true);
     error = null;
     notifyListeners();
@@ -83,6 +142,8 @@ class ProfileProvider extends ChangeNotifier {
       final saved = await _service.deleteAvatar();
       if (epoch != _epoch) return false;
       profile = saved;
+      lastSynced = DateTime.now();
+      _queueCache(() => _cache.save(saved));
       notifyListeners();
       return true;
     } on ApiException catch (e) {
@@ -94,9 +155,8 @@ class ProfileProvider extends ChangeNotifier {
     }
   }
 
-  /// Mengembalikan pesan sukses, atau null jika gagal (lihat [error]).
-  /// Juga null (tanpa menyentuh state) bila akun berganti selagi request
-  /// berjalan: pemanggil harus menganggapnya dibatalkan, bukan gagal.
+  /// Pesan sukses, atau null bila gagal (lihat [error]) / dibatalkan karena
+  /// akun berganti (error tetap null).
   Future<String?> deleteAccount({
     required String password,
     required bool permanent,
@@ -109,7 +169,7 @@ class ProfileProvider extends ChangeNotifier {
       final message =
           await _service.deleteAccount(password: password, permanent: permanent);
       if (epoch != _epoch) return null;
-      clear(); // menaikkan epoch + notify; finally di bawah dilewati
+      clear(); // naikkan epoch, hapus cache, notify
       return message;
     } on ApiException catch (e) {
       if (epoch != _epoch) return null;
@@ -126,18 +186,19 @@ class ProfileProvider extends ChangeNotifier {
   /// Dipanggil saat identitas auth berubah (login, logout, ganti akun).
   void syncUser(int? userId) {
     if (userId == _userId) return;
+    final old = _userId;
     _userId = userId;
-    _reset();
+    _reset(wipeCacheOf: old);
     // dipanggil dari fase build (ProxyProvider), jadi notify ditunda
     Future.microtask(notifyListeners);
   }
 
   void clear() {
-    _reset();
+    _reset(wipeCacheOf: _userId);
     notifyListeners();
   }
 
-  void _reset() {
+  void _reset({int? wipeCacheOf}) {
     _epoch++;
     profile = null;
     error = null;
@@ -146,6 +207,12 @@ class ProfileProvider extends ChangeNotifier {
     sessionExpired = false;
     isLoading = false;
     isSaving = false;
+    isStale = false;
+    lastSynced = null;
+    if (wipeCacheOf != null) {
+      final id = wipeCacheOf;
+      _queueCache(() => _cache.clear(id));
+    }
   }
 
   void _handle(ApiException e) {
