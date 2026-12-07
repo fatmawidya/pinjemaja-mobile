@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/features/chat/screens/chat_thread_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
@@ -480,17 +481,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context)
-                              ..hideCurrentSnackBar()
-                              ..showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Fitur Chat Pemilik terhubung dengan modul Chat.',
-                                  ),
-                                ),
-                              );
-                          },
+                          onPressed: () =>
+                              ChatThreadScreen.openForItem(context, item.id),
                           icon: const Icon(Icons.chat_bubble_outline, size: 18),
                           label: const Text('Chat'),
                           style: OutlinedButton.styleFrom(

@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
+import 'package:pinjem_aja_mobile/features/chat/screens/chat_thread_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
 import 'package:pinjem_aja_mobile/features/profile/models/public_profile.dart';
+import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/profile_service.dart';
 import 'package:pinjem_aja_mobile/main.dart' show AppColors;
 
@@ -88,6 +90,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final profile = _profile;
+    final viewerId = context.watch<AuthProvider?>()?.user?['id'];
 
     Widget body;
     if (profile == null && _loading) {
@@ -106,6 +109,15 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
               const SizedBox(height: 12),
             ],
             _ProfileCard(profile: profile),
+            if (viewerId != profile.userId) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () =>
+                    ChatThreadScreen.openForUser(context, profile.userId),
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: const Text('Chat Pemilik'),
+              ),
+            ],
             const SizedBox(height: 20),
             _ItemsSection(
               key: ValueKey(profile.userId),
@@ -113,7 +125,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
               username: profile.username,
               refreshToken: _itemsRefresh,
             ),
-            // TODO: tombol "Chat Pemilik" setelah alur chat disepakati (Fatma)
           ],
         ),
       );
