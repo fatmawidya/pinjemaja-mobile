@@ -103,21 +103,25 @@ class _MyProfileViewState extends State<MyProfileView> {
               },
             ),
             const SizedBox(height: 12),
-            _SectionCard(
-              title: 'Kontak & Metode Pembayaran',
-              rows: [
-                _Row('Nomor Telepon', _orDash(profile.phoneNumber)),
-                _Row(
-                  'Rekening Pencairan',
-                  profile.hasPaymentInfo
-                      ? '${profile.paymentProvider} • ${profile.paymentNumber}'
-                      : 'Belum diisi',
-                ),
-                _Row('Atas Nama', _orDash(profile.paymentHolder)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _AddressCard(profile: profile),
+            if (prof.isStale)
+              const _OfflineHiddenNote()
+            else ...[
+              _SectionCard(
+                title: 'Kontak & Metode Pembayaran',
+                rows: [
+                  _Row('Nomor Telepon', _orDash(profile.phoneNumber)),
+                  _Row(
+                    'Rekening Pencairan',
+                    profile.hasPaymentInfo
+                        ? '${profile.paymentProvider} • ${profile.paymentNumber}'
+                        : 'Belum diisi',
+                  ),
+                  _Row('Atas Nama', _orDash(profile.paymentHolder)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _AddressCard(profile: profile),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               height: 48,
@@ -458,6 +462,31 @@ class _OfflineBanner extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _OfflineHiddenNote extends StatelessWidget {
+  const _OfflineHiddenNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Icon(Icons.lock_outline, size: 18, color: AppColors.muted),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Data kontak, rekening, dan alamat hanya tampil saat online.',
+                style: TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
