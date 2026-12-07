@@ -165,7 +165,10 @@ class ProfileService {
   Map<String, dynamic> _profileMap(Map<String, dynamic> body) {
     final raw = body['profile'];
     if (raw is! Map) {
-      throw ApiException('Respons server tidak sesuai format yang diharapkan.');
+      throw ApiException(
+        'Respons server tidak sesuai format yang diharapkan.',
+        statusCode: 502,
+      );
     }
     return Map<String, dynamic>.from(raw);
   }
@@ -176,7 +179,7 @@ class ProfileService {
     } on ApiException {
       rethrow;
     } catch (_) {
-      throw ApiException('Data profil dari server tidak valid.');
+      throw ApiException('Data profil dari server tidak valid.', statusCode: 502);
     }
   }
 
@@ -186,7 +189,7 @@ class ProfileService {
     } on ApiException {
       rethrow;
     } catch (_) {
-      throw ApiException('Data profil dari server tidak valid.');
+      throw ApiException('Data profil dari server tidak valid.', statusCode: 502);
     }
   }
 }
