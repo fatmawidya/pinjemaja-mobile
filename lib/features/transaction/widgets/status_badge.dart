@@ -31,28 +31,42 @@ class StatusBadge extends StatelessWidget {
     }
   }
 
-  Color get _bgColor => _color.withValues(alpha: 0.12);
+  IconData get _icon {
+    switch (status) {
+      case 'menunggu_verifikasi':
+      case 'menunggu_pembayaran':
+      case 'menunggu_pengambilan':
+      case 'menunggu_konfirmasi':
+        return Icons.schedule;
+      case 'disetujui':
+        return Icons.play_circle_outline;
+      case 'selesai':
+        return Icons.check_circle_outline;
+      case 'ditolak':
+        return Icons.cancel_outlined;
+      case 'dibatalkan':
+        return Icons.block;
+      default:
+        return Icons.info_outline;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 8 : 10,
-        vertical: compact ? 3 : 4,
-      ),
-      decoration: BoxDecoration(
-        color: _bgColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _color.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: _color,
-          fontWeight: FontWeight.w600,
-          fontSize: compact ? 10 : 12,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(_icon, size: compact ? 12 : 14, color: _color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            color: _color,
+            fontWeight: FontWeight.w600,
+            fontSize: compact ? 11 : 12,
+          ),
         ),
-      ),
+      ],
     );
   }
 }
