@@ -6,6 +6,7 @@ import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart'
 import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/profile_service.dart';
+import 'package:pinjem_aja_mobile/features/transaction/services/api_client.dart';
 import 'menu.dart';
 
 void main() {
@@ -35,6 +36,12 @@ class MyApp extends StatelessWidget {
       providers: [
         Provider<CookieRequest>(create: (_) => CookieRequest()),
         Provider<TokenStore>(create: (_) => TokenStore()),
+        ProxyProvider<TokenStore, ApiClient>(
+          update: (_, tokenStore, _) => ApiClient(() {
+            final authorization = tokenStore.authHeaders['Authorization'];
+            return authorization?.replaceFirst('Token ', '');
+          }),
+        ),
         ChangeNotifierProvider<AuthProvider>(
           create: (context) => AuthProvider(
             AuthService(
