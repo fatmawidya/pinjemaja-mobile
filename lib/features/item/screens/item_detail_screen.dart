@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
-import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
-import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_dialogs.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
-import 'package:pinjem_aja_mobile/features/profile/screens/public_profile_screen.dart';
 import 'package:pinjem_aja_mobile/main.dart';
 import 'package:provider/provider.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
 
 class ItemDetailScreen extends StatefulWidget {
   const ItemDetailScreen({
@@ -129,7 +127,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Detail Produk')),
+        appBar: AppBar(title: Text(_item?.name ?? 'Detail Barang')),
         body: _buildBody(),
         bottomNavigationBar: _item == null
             ? null
@@ -181,45 +179,68 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ItemStatusBadge(
-                    displayStatus: item.displayStatus,
-                    label: item.statusLabel,
-                    fullWidth: false,
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          item.categoryDisplay,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ItemStatusBadge(
+                        displayStatus: item.displayStatus,
+                        label: item.statusLabel,
+                        fullWidth: false,
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   Text(
                     item.name,
                     style: const TextStyle(
-                      fontSize: 20,
+                      fontSize: 22,
                       fontWeight: FontWeight.w700,
                       color: AppColors.text,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     '${item.formattedPrice} / hari',
                     style: const TextStyle(
-                      fontSize: 18,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
                       color: AppColors.danger,
                     ),
                   ),
-                  const Divider(height: 24, color: AppColors.border),
+                  const SizedBox(height: 16),
+                  _buildSpecsCard(item),
+                  const SizedBox(height: 16),
                   const Text(
-                    'Detail Produk',
+                    'Deskripsi',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
                       color: AppColors.text,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  _buildSpecsSection(item),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                   Text(
                     item.description,
                     style: const TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       height: 1.5,
                       color: AppColors.text,
                     ),
@@ -239,18 +260,18 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final images = item.images;
     if (images.isEmpty) {
       return Container(
-        height: 220,
+        height: 240,
         width: double.infinity,
         color: AppColors.primary,
         alignment: Alignment.center,
         child: const Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.image_outlined, size: 48, color: AppColors.accent),
+            Icon(Icons.image_outlined, size: 52, color: AppColors.accent),
             SizedBox(height: 8),
             Text(
               'Belum ada foto',
-              style: TextStyle(color: AppColors.white, fontSize: 12.5),
+              style: TextStyle(color: AppColors.white, fontSize: 13),
             ),
           ],
         ),
@@ -258,7 +279,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     }
 
     return SizedBox(
-      height: 240,
+      height: 260,
       child: Stack(
         children: [
           PageView.builder(
@@ -284,81 +305,60 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           ),
           if (images.length > 1)
             Positioned(
-              left: 0,
-              right: 0,
+              right: 12,
               bottom: 12,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(images.length, (i) {
-                  final active = i == _currentPage;
-                  return Container(
-                    width: active ? 8 : 6,
-                    height: active ? 8 : 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: active
-                          ? AppColors.accent
-                          : AppColors.white.withValues(alpha: 0.55),
-                      shape: BoxShape.circle,
-                    ),
-                  );
-                }),
-              ),
-            ),
-          Positioned(
-            right: 12,
-            bottom: 10,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                '${_currentPage + 1}/${images.length}',
-                style: const TextStyle(
-                  color: AppColors.white,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${_currentPage + 1}/${images.length}',
+                  style: const TextStyle(
+                    color: AppColors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildSpecsSection(ItemDetail item) {
-    return Column(
-      children: [
-        _specRow('Kategori', item.categoryDisplay),
-        const SizedBox(height: 6),
-        _specRow('Kondisi', item.conditionDisplay),
-        const SizedBox(height: 6),
-        _specRow('Lokasi', item.city),
-      ],
+  Widget _buildSpecsCard(ItemDetail item) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          _specRow(Icons.verified_outlined, 'Kondisi', item.conditionDisplay),
+          const Divider(height: 18),
+          _specRow(Icons.location_on_outlined, 'Lokasi', item.city),
+        ],
+      ),
     );
   }
 
-  Widget _specRow(String label, String value) {
+  Widget _specRow(IconData icon, String label, String value) {
     return Row(
       children: [
-        SizedBox(
-          width: 90,
-          child: Text(
-            label,
-            style: const TextStyle(color: AppColors.muted, fontSize: 13),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
-              color: AppColors.text,
-              fontSize: 13,
-            ),
+        Icon(icon, size: 18, color: AppColors.secondary),
+        const SizedBox(width: 8),
+        Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+        const Spacer(),
+        Text(
+          value,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            color: AppColors.text,
+            fontSize: 13,
           ),
         ),
       ],
@@ -370,103 +370,75 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final initial =
         owner.username.isNotEmpty ? owner.username[0].toUpperCase() : '?';
 
-    return Material(
-      color: AppColors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.white,
         borderRadius: BorderRadius.circular(14),
-        onTap: () {
-          if (item.isOwner) {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => MyItemsScreen(service: _service),
-              ),
-            );
-            return;
-          }
-          if (widget.service == null || _tryReadCookieRequest() != null) {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => PublicProfileScreen(userId: owner.id),
-              ),
-            );
-            return;
-          }
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ItemListScreen(
-                title: 'Barang @${owner.username}',
-                icon: Icons.inventory_2_outlined,
-                ownerId: owner.id,
-                ownerUsername: owner.username,
-                service: _service,
-              ),
-            ),
-          );
-        },
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: AppColors.primary,
+            backgroundImage:
+                owner.avatarUrl != null ? NetworkImage(owner.avatarUrl!) : null,
+            child: owner.avatarUrl == null
+                ? Text(
+                    initial,
+                    style: const TextStyle(
+                      color: AppColors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : null,
           ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: AppColors.primary,
-                backgroundImage: owner.avatarUrl != null
-                    ? NetworkImage(owner.avatarUrl!)
-                    : null,
-                child: owner.avatarUrl == null
-                    ? Text(
-                        initial,
-                        style: const TextStyle(
-                          color: AppColors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.isOwner
-                          ? '${owner.username} (Pemilik)'
-                          : owner.username,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.isOwner
-                          ? 'Barang milik Anda • Etalase Saya'
-                          : '${owner.city} • Lihat Profil',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.muted,
-                      ),
-                    ),
-                  ],
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '@${owner.username}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    color: AppColors.text,
+                  ),
                 ),
-              ),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  owner.city,
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+              ],
+            ),
           ),
-        ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ItemListScreen(
+                    title: 'Barang @${owner.username}',
+                    icon: Icons.inventory_2_outlined,
+                    ownerId: owner.id,
+                    ownerUsername: owner.username,
+                    service: _service,
+                  ),
+                ),
+              );
+            },
+            child: const Text('Lihat Etalase'),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildBottomBar(ItemDetail item, bool loggedIn) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       decoration: const BoxDecoration(
         color: AppColors.white,
         border: Border(top: BorderSide(color: AppColors.border)),
@@ -477,39 +449,27 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             ? Row(
                 children: [
                   Expanded(
-                    child: ElevatedButton(
+                    child: OutlinedButton.icon(
                       onPressed: () => _openEdit(item),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.accent,
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edit Barang'),
+                      style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.primary,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        'Edit Barang',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                        side: const BorderSide(color: AppColors.primary),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: ElevatedButton(
+                    child: ElevatedButton.icon(
                       onPressed: () => _deleteItem(item),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: const Text('Hapus'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.danger,
                         foregroundColor: AppColors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        'Hapus Barang',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
                   ),
@@ -519,7 +479,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 ? Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton(
+                        child: OutlinedButton.icon(
                           onPressed: () {
                             ScaffoldMessenger.of(context)
                               ..hideCurrentSnackBar()
@@ -531,22 +491,18 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                 ),
                               );
                           },
+                          icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                          label: const Text('Chat'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.primary,
                             side: const BorderSide(color: AppColors.primary),
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          child: const Text(
-                            'Chat Pemilik',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
+                        flex: 2,
                         child: ElevatedButton(
                           onPressed: item.isAvailable
                               ? () {
@@ -561,20 +517,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                     );
                                 }
                               : null,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.accent,
-                            foregroundColor: AppColors.primary,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
+                              
                           child: Text(
                             item.isAvailable
                                 ? 'Ajukan Pinjaman'
-                                : 'Tidak Tersedia',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                                : 'Sedang Tidak Tersedia',
                           ),
                         ),
                       ),
@@ -589,19 +536,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                         );
                         if (mounted) _load();
                       },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.accent,
-                        foregroundColor: AppColors.primary,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        'Masuk untuk Meminjam',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                      child: const Text('Masuk untuk Meminjam'),
                     ),
                   ),
       ),
