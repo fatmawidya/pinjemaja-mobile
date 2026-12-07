@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/features/chat/screens/chat_thread_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
@@ -510,18 +511,13 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 ? Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context)
-                              ..hideCurrentSnackBar()
-                              ..showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Fitur Chat Pemilik terhubung dengan modul Chat.',
-                                  ),
-                                ),
-                              );
-                          },
+                        child: OutlinedButton.icon(
+                          onPressed: () => ChatThreadScreen.openForItem(context, item.id),
+                          icon: const Icon(
+                            Icons.chat_bubble_outline,
+                            size: 18,
+                          ),
+                          label: const Text('Chat Pemilik'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.primary,
                             side: const BorderSide(color: AppColors.primary),
@@ -529,10 +525,6 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                             ),
-                          ),
-                          child: const Text(
-                            'Chat Pemilik',
-                            style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                       ),

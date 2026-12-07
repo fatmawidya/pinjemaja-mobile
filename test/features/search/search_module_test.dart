@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
@@ -32,7 +33,7 @@ class _FakeCookieRequest extends CookieRequest {
 }
 
 class _StubAuthService extends AuthService {
-  _StubAuthService() : super(_FakeCookieRequest());
+  _StubAuthService() : super(_FakeCookieRequest(), TokenStore());
 
   @override
   Future<void> logout() async {}
