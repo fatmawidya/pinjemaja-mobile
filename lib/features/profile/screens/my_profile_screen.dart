@@ -196,10 +196,11 @@ class _HeaderCard extends StatelessWidget {
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
                           color: AppColors.text)),
-                  Text(profile.email,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 12, color: AppColors.muted)),
+                  if (profile.email.isNotEmpty)
+                    Text(profile.email,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.muted)),
                   const SizedBox(height: 4),
                   Row(
                     children: [

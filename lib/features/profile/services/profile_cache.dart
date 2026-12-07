@@ -12,11 +12,20 @@ class CachedProfile {
 }
 
 class ProfileCache {
-  static const _key = 'profile_cache_v2';
+  static const _key = 'profile_cache_v3';
+  // Format lama menyimpan telepon & alamat utuh; dibuang saat cache diakses.
+  static const _legacyKeys = ['profile_cache_v2'];
+
+  Future<void> _purgeLegacy(SharedPreferences prefs) async {
+    for (final k in _legacyKeys) {
+      if (prefs.containsKey(k)) await prefs.remove(k);
+    }
+  }
 
   Future<void> save(Profile p) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await _purgeLegacy(prefs);
       await prefs.setString(
         _key,
         jsonEncode({
@@ -32,6 +41,7 @@ class ProfileCache {
   Future<CachedProfile?> readAny() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await _purgeLegacy(prefs);
       final raw = prefs.getString(_key);
       if (raw == null) return null;
       try {
@@ -65,6 +75,7 @@ class ProfileCache {
   Future<void> clearAll() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await _purgeLegacy(prefs);
       await prefs.remove(_key);
     } catch (e) {
       debugPrint('ProfileCache.clear gagal: $e');
