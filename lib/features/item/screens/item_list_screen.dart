@@ -19,6 +19,7 @@ class ItemListScreen extends StatefulWidget {
     this.service,
     this.ownerId,
     this.ownerUsername,
+    this.initialCategory,
   });
 
   final IconData icon;
@@ -26,6 +27,7 @@ class ItemListScreen extends StatefulWidget {
   final ItemService? service;
   final int? ownerId;
   final String? ownerUsername;
+  final String? initialCategory;
 
   @override
   State<ItemListScreen> createState() => _ItemListScreenState();
@@ -44,6 +46,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedCategory = widget.initialCategory;
     _service = widget.service ?? ItemService(_tryReadCookieRequest());
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
@@ -118,7 +121,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
         ? (widget.ownerUsername != null
             ? 'Barang @${widget.ownerUsername}'
             : widget.title)
-        : 'Katalog Barang';
+        : 'Rekomendasi Barang';
 
     return Scaffold(
       appBar: AppBar(
@@ -126,82 +129,131 @@ class _ItemListScreenState extends State<ItemListScreen> {
         actions: _isOwnerFiltered
             ? null
             : [
-                TextButton.icon(
+                IconButton(
+                  tooltip: 'Etalase Barang Saya',
                   onPressed: _openMyItems,
                   icon: const Icon(
                     Icons.storefront_outlined,
                     color: AppColors.white,
-                    size: 18,
-                  ),
-                  label: const Text(
-                    'Etalase Saya',
-                    style: TextStyle(
-                      color: AppColors.white,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                    ),
                   ),
                 ),
               ],
       ),
-      floatingActionButton: _isOwnerFiltered
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: _openAddItem,
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.white,
-              icon: const Icon(Icons.add),
-              label: const Text('Tambah Barang'),
-            ),
       body: Column(
         children: [
+          if (!_isOwnerFiltered) _buildHeaderRow(),
           _buildCategoryChips(),
+          const SizedBox(height: 4),
           Expanded(child: _buildBody()),
         ],
       ),
     );
   }
 
+  Widget _buildHeaderRow() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text(
+            'Semua Barang',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text,
+            ),
+          ),
+          ElevatedButton.icon(
+            onPressed: _openAddItem,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.accent,
+              foregroundColor: AppColors.primary,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              minimumSize: const Size(0, 34),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text(
+              'Tambah Barang',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCategoryChips() {
-    return Container(
-      color: AppColors.white,
-      height: 52,
+    return SizedBox(
+      height: 44,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: const Text('Semua'),
-              selected: _selectedCategory == null,
-              selectedColor: AppColors.accent.withValues(alpha: 0.3),
-              onSelected: (_) {
-                if (_selectedCategory != null) {
-                  setState(() => _selectedCategory = null);
-                  _load();
-                }
-              },
-            ),
+          _buildChip(
+            label: 'Semua',
+            selected: _selectedCategory == null,
+            onTap: () {
+              if (_selectedCategory != null) {
+                setState(() => _selectedCategory = null);
+                _load();
+              }
+            },
           ),
           ...itemCategories.map((cat) {
             final selected = _selectedCategory == cat.code;
-            return Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(cat.label),
-                selected: selected,
-                selectedColor: AppColors.accent.withValues(alpha: 0.3),
-                onSelected: (_) {
-                  setState(() {
-                    _selectedCategory = selected ? null : cat.code;
-                  });
-                  _load();
-                },
-              ),
+            return _buildChip(
+              label: cat.label,
+              selected: selected,
+              onTap: () {
+                setState(() {
+                  _selectedCategory = selected ? null : cat.code;
+                });
+                _load();
+              },
             );
           }),
         ],
+      ),
+    );
+  }
+
+  Widget _buildChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Material(
+        color: selected ? AppColors.primary : AppColors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: selected ? AppColors.primary : AppColors.border,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? AppColors.white : AppColors.text,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -270,13 +322,13 @@ class _ItemListScreenState extends State<ItemListScreen> {
           final width = constraints.maxWidth;
           final crossAxisCount = width >= 900 ? 4 : (width >= 600 ? 3 : 2);
           return GridView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
             itemCount: _items.length,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: crossAxisCount,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 0.62,
+              childAspectRatio: 0.67,
             ),
             itemBuilder: (context, index) {
               final item = _items[index];
