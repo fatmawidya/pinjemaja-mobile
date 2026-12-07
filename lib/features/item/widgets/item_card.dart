@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/main.dart';
 
+const Color _pendingOverlayColor = Color(0xE89C7748);
+const Color _borrowedOverlayColor = Color(0xE8545956);
+
 class ItemStatusBadge extends StatelessWidget {
   const ItemStatusBadge({
     super.key,
@@ -23,7 +26,7 @@ class ItemStatusBadge extends StatelessWidget {
       bgColor = AppColors.accent;
       textColor = AppColors.primary;
     } else if (displayStatus == 'dipinjam') {
-      bgColor = AppColors.danger;
+      bgColor = const Color(0xFF545956);
       textColor = AppColors.white;
     } else if (displayStatus == 'pending') {
       bgColor = AppColors.warm;
@@ -35,7 +38,7 @@ class ItemStatusBadge extends StatelessWidget {
 
     return Container(
       width: fullWidth ? double.infinity : null,
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+      padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 10),
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(14),
@@ -75,13 +78,13 @@ class ItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.border),
           ),
           padding: const EdgeInsets.all(10),
@@ -92,8 +95,20 @@ class ItemCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
                 child: SizedBox(
                   width: double.infinity,
-                  height: 112,
-                  child: _buildThumbnail(),
+                  height: 108,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _buildThumbnail(),
+                      if (!item.isAvailable)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: _buildStatusOverlay(),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -114,8 +129,8 @@ class ItemCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.text,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primary,
                   height: 1.25,
                 ),
               ),
@@ -141,21 +156,22 @@ class ItemCard extends StatelessWidget {
                   color: AppColors.danger,
                 ),
               ),
-              const SizedBox(height: 8),
-              ItemStatusBadge(
-                displayStatus: item.displayStatus,
-                label: item.statusLabel,
-              ),
               if (showActions) ...[
+                const SizedBox(height: 8),
+                ItemStatusBadge(
+                  displayStatus: item.displayStatus,
+                  label: item.statusLabel,
+                ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton(
+                      child: ElevatedButton(
                         onPressed: onEdit,
-                        style: OutlinedButton.styleFrom(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.accent,
                           foregroundColor: AppColors.primary,
-                          side: const BorderSide(color: AppColors.primary),
+                          elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           minimumSize: const Size(0, 32),
                           shape: RoundedRectangleBorder(
@@ -164,17 +180,18 @@ class ItemCard extends StatelessWidget {
                         ),
                         child: const Text(
                           'Edit',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: OutlinedButton(
+                      child: ElevatedButton(
                         onPressed: onDelete,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.danger,
-                          side: const BorderSide(color: AppColors.danger),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.danger,
+                          foregroundColor: AppColors.white,
+                          elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           minimumSize: const Size(0, 32),
                           shape: RoundedRectangleBorder(
@@ -183,7 +200,7 @@ class ItemCard extends StatelessWidget {
                         ),
                         child: const Text(
                           'Hapus',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),
@@ -192,6 +209,39 @@ class ItemCard extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusOverlay() {
+    final Color bgColor;
+    final String label;
+
+    if (item.displayStatus == 'pending') {
+      bgColor = _pendingOverlayColor;
+      label = 'Sedang diproses';
+    } else if (item.displayStatus == 'dipinjam') {
+      bgColor = _borrowedOverlayColor;
+      label = 'Sedang dipinjam';
+    } else {
+      bgColor = _borrowedOverlayColor;
+      label = item.statusLabel;
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 3.5, horizontal: 6),
+      color: bgColor,
+      alignment: Alignment.center,
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.white,
         ),
       ),
     );
