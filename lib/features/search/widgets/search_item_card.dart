@@ -3,7 +3,8 @@ import 'package:pinjem_aja_mobile/main.dart';
 
 import '../models/search_item.dart';
 
-const Color _dangerColor = Color(0xFFC81414);
+const Color _pendingOverlayColor = Color(0xE89C7748);
+const Color _borrowedOverlayColor = Color(0xE8545956);
 
 class SearchItemCard extends StatelessWidget {
   final SearchItem item;
@@ -32,13 +33,25 @@ class SearchItemCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Foto barang (tinggi tetap agar proporsional di mobile maupun web lebar)
+              // Foto barang + strip banner status di bawah foto bila tidak tersedia
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: SizedBox(
                   width: double.infinity,
-                  height: 112,
-                  child: _buildThumbnail(),
+                  height: 108,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _buildThumbnail(),
+                      if (!item.isAvailable)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: _buildStatusOverlay(),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -59,8 +72,8 @@ class SearchItemCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.text,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primary,
                   height: 1.25,
                 ),
               ),
@@ -83,11 +96,9 @@ class SearchItemCard extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: _dangerColor,
+                  color: AppColors.danger,
                 ),
               ),
-              const SizedBox(height: 8),
-              _buildStatusPill(),
             ],
           ),
         ),
@@ -134,37 +145,36 @@ class SearchItemCard extends StatelessWidget {
     );
   }
 
-  Widget _buildStatusPill() {
+  Widget _buildStatusOverlay() {
     final Color bgColor;
-    final Color textColor;
+    final String label;
 
-    if (item.isAvailable) {
-      bgColor = AppColors.accent;
-      textColor = AppColors.primary;
+    if (item.status == 'pending') {
+      bgColor = _pendingOverlayColor;
+      label = 'Sedang diproses';
     } else if (item.status == 'dipinjam') {
-      bgColor = _dangerColor;
-      textColor = AppColors.white;
+      bgColor = _borrowedOverlayColor;
+      label = 'Sedang dipinjam';
     } else {
-      bgColor = AppColors.muted;
-      textColor = AppColors.white;
+      bgColor = _borrowedOverlayColor;
+      label = item.statusDisplay.isNotEmpty
+          ? item.statusDisplay
+          : 'Tidak tersedia';
     }
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(14),
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 3.5, horizontal: 6),
+      color: bgColor,
       alignment: Alignment.center,
       child: Text(
-        item.statusDisplay,
+        label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: textColor,
+        style: const TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.white,
         ),
       ),
     );

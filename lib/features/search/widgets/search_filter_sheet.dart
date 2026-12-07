@@ -4,8 +4,6 @@ import 'package:pinjem_aja_mobile/main.dart';
 
 import '../models/search_filter.dart';
 
-const Color _dangerColor = Color(0xFFC81414);
-
 class SearchFilterSheet extends StatefulWidget {
   final SearchFilter initialFilter;
   final List<FilterOption> categories;
@@ -182,7 +180,7 @@ class _SearchFilterSheetState extends State<SearchFilterSheet> {
                         child: const Text(
                           'Reset',
                           style: TextStyle(
-                            color: _dangerColor,
+                            color: AppColors.danger,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -343,7 +341,7 @@ class _SearchFilterSheetState extends State<SearchFilterSheet> {
                           _priceError!,
                           style: const TextStyle(
                             fontSize: 11.5,
-                            color: _dangerColor,
+                            color: AppColors.danger,
                           ),
                         ),
                       ],
