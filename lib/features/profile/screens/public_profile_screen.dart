@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
@@ -41,7 +42,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _service = ProfileService(context.read<CookieRequest>());
+    _service = ProfileService(context.read<TokenStore>());
     _load();
   }
 

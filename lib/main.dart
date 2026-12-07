@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
@@ -33,16 +34,21 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider<CookieRequest>(create: (_) => CookieRequest()),
+        Provider<TokenStore>(create: (_) => TokenStore()),
         ChangeNotifierProvider<AuthProvider>(
-          create: (context) =>
-              AuthProvider(AuthService(context.read<CookieRequest>())),
+          create: (context) => AuthProvider(
+            AuthService(
+              context.read<CookieRequest>(),
+              context.read<TokenStore>(),
+            ),
+          ),
         ),
         ChangeNotifierProxyProvider<AuthProvider, ProfileProvider>(
           create: (context) =>
-              ProfileProvider(ProfileService(context.read<CookieRequest>())),
+              ProfileProvider(ProfileService(context.read<TokenStore>())),
           update: (context, auth, previous) {
             final provider = previous ??
-                ProfileProvider(ProfileService(context.read<CookieRequest>()));
+                ProfileProvider(ProfileService(context.read<TokenStore>()));
             final id = auth.user?['id'];
             provider.syncUser(auth.isLoggedIn && id is num ? id.toInt() : null);
             return provider;
