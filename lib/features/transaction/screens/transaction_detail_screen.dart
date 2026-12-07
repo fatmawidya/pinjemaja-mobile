@@ -21,7 +21,8 @@ class TransactionDetailScreen extends StatefulWidget {
   final bool isPeminjamView;
 
   @override
-  State<TransactionDetailScreen> createState() => _TransactionDetailScreenState();
+  State<TransactionDetailScreen> createState() =>
+      _TransactionDetailScreenState();
 }
 
 class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
@@ -53,7 +54,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       final api = context.read<ApiClient>();
       await api.kirimAksi(
         widget.transaksiId,
-        TransactionAction(TransactionActionType.values.firstWhere((e) => e.value == aksi),),
+        TransactionAction(
+          TransactionActionType.values.firstWhere((e) => e.value == aksi),
+        ),
         alasan: alasan,
       );
       if (!mounted) return;
@@ -63,20 +66,19 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       await _refresh();
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
   }
 
-  Future<void> _showTolakDialog() async {
+  Future<void> _showTolakDialog({required bool isBukti}) async {
     final controller = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Tolak Bukti Pembayaran'),
+        title: Text(isBukti ? 'Tolak Bukti Pembayaran' : 'Tolak Permintaan'),
         content: TextField(
           controller: controller,
           maxLines: 3,
@@ -155,10 +157,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                 _buildInfoTransaksi(t),
                 if (t.pesanPeminjam != null && t.pesanPeminjam!.isNotEmpty)
                   _buildPesan(t),
-                if (t.catatanPenolakan != null && t.catatanPenolakan!.isNotEmpty)
+                if (t.catatanPenolakan != null &&
+                    t.catatanPenolakan!.isNotEmpty)
                   _buildCatatanPenolakan(t),
-                if (t.buktiPembayaranUrl != null)
-                  _buildBuktiPembayaran(t),
+                if (t.buktiPembayaranUrl != null) _buildBuktiPembayaran(t),
                 const SizedBox(height: 16),
                 _buildAksiButtons(t),
               ],
@@ -191,7 +193,11 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             children: [
               Text(
                 t.barangNama,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.text,
+                ),
               ),
               const SizedBox(height: 4),
               StatusBadge(status: t.status, label: t.statusDisplay),
@@ -220,7 +226,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _row('$lawanLabel', lawan),
-            _row('Tanggal', '${_fmt(t.tanggalMulai)} – ${_fmt(t.tanggalSelesai)}'),
+            _row(
+              'Tanggal',
+              '${_fmt(t.tanggalMulai)} – ${_fmt(t.tanggalSelesai)}',
+            ),
             _row('Durasi', '${t.durasiHari} hari'),
             _row('Metode', t.metodePengambilanDisplay),
             _row('Total Harga', 'Rp ${_fmtHarga(t.totalHarga)}', bold: true),
@@ -244,9 +253,18 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Pesan Peminjam', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.text)),
+              const Text(
+                'Pesan Peminjam',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.text,
+                ),
+              ),
               const SizedBox(height: 4),
-              Text(t.pesanPeminjam!, style: const TextStyle(color: AppColors.text)),
+              Text(
+                t.pesanPeminjam!,
+                style: const TextStyle(color: AppColors.text),
+              ),
             ],
           ),
         ),
@@ -269,9 +287,18 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Alasan Penolakan', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.danger)),
+              const Text(
+                'Alasan Penolakan',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.danger,
+                ),
+              ),
               const SizedBox(height: 4),
-              Text(t.catatanPenolakan!, style: const TextStyle(color: AppColors.text)),
+              Text(
+                t.catatanPenolakan!,
+                style: const TextStyle(color: AppColors.text),
+              ),
             ],
           ),
         ),
@@ -293,7 +320,13 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Bukti Pembayaran', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.text)),
+              const Text(
+                'Bukti Pembayaran',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.text,
+                ),
+              ),
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
@@ -301,7 +334,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                   t.buktiPembayaranUrl!,
                   height: 200,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const Text('Gagal memuat gambar'),
+                  errorBuilder: (_, __, ___) =>
+                      const Text('Gagal memuat gambar'),
                 ),
               ),
             ],
@@ -316,23 +350,56 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
 
     if (widget.isPeminjamView) {
       if (t.status == 'menunggu_verifikasi') {
-        buttons.add(_btn('Batalkan', AppColors.danger, () => _handleAksi('batal')));
+        buttons.add(
+          _btn('Batalkan', AppColors.danger, () => _handleAksi('batal')),
+        );
       } else if (t.status == 'menunggu_pembayaran') {
         buttons.add(_btn('Unggah Bukti', AppColors.primary, _openUploadBukti));
       } else if (t.status == 'ditolak') {
-        buttons.add(_btn('Kirim Ulang Bukti', AppColors.primary, _openUploadBukti));
+        buttons.add(
+          _btn('Kirim Ulang Bukti', AppColors.primary, _openUploadBukti),
+        );
       } else if (t.status == 'selesai' && t.bisaDiberiRating) {
-        buttons.add(_btn('Beri Rating', AppColors.accent, () => _openRating(t), textColor: AppColors.text));
+        buttons.add(
+          _btn(
+            'Beri Rating',
+            AppColors.accent,
+            () => _openRating(t),
+            textColor: AppColors.text,
+          ),
+        );
       }
     } else {
       if (t.status == 'menunggu_verifikasi') {
-        buttons.add(_btn('Tolak', AppColors.danger, _showTolakDialog));
-        buttons.add(_btn('Terima', AppColors.primary, () => _handleAksi('terima')));
+        buttons.add(
+          _btn(
+            'Tolak',
+            AppColors.danger,
+            () => _showTolakDialog(isBukti: false),
+          ),
+        );
+        buttons.add(
+          _btn('Terima', AppColors.primary, () => _handleAksi('terima')),
+        );
       } else if (t.status == 'menunggu_pengambilan') {
-        buttons.add(_btn('Konfirmasi Pengambilan', AppColors.primary, () => _handleAksi('konfirmasi_pengambilan')));
+        buttons.add(
+          _btn(
+            'Konfirmasi Pengambilan',
+            AppColors.primary,
+            () => _handleAksi('konfirmasi_pengambilan'),
+          ),
+        );
       } else if (t.status == 'menunggu_konfirmasi') {
-        buttons.add(_btn('Tolak Bukti', AppColors.danger, _showTolakDialog));
-        buttons.add(_btn('Terima Bukti', AppColors.primary, () => _handleAksi('terima')));
+        buttons.add(
+          _btn(
+            'Tolak Bukti',
+            AppColors.danger,
+            () => _showTolakDialog(isBukti: true),
+          ),
+        );
+        buttons.add(
+          _btn('Terima Bukti', AppColors.primary, () => _handleAksi('terima')),
+        );
       }
     }
 
@@ -342,10 +409,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
 
     return Column(
       children: buttons
-          .map((b) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SizedBox(width: double.infinity, child: b),
-              ))
+          .map(
+            (b) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SizedBox(width: double.infinity, child: b),
+            ),
+          )
           .toList(),
     );
   }
@@ -354,7 +423,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   // HELPERS
   // =========================================================
 
-  Widget _btn(String label, Color color, VoidCallback onTap, {Color textColor = Colors.white}) {
+  Widget _btn(
+    String label,
+    Color color,
+    VoidCallback onTap, {
+    Color textColor = Colors.white,
+  }) {
     return ElevatedButton(
       style: ElevatedButton.styleFrom(
         backgroundColor: color,
@@ -365,8 +439,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       onPressed: _isProcessing ? null : onTap,
       child: _isProcessing
           ? const SizedBox(
-              width: 20, height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
             )
           : Text(label),
     );
@@ -378,7 +456,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 100, child: Text(label, style: const TextStyle(color: AppColors.muted))),
+          SizedBox(
+            width: 100,
+            child: Text(label, style: const TextStyle(color: AppColors.muted)),
+          ),
           const Text(': ', style: TextStyle(color: AppColors.muted)),
           Expanded(
             child: Text(
@@ -395,11 +476,11 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   }
 
   Widget _placeholder() => Container(
-        width: 80,
-        height: 80,
-        color: AppColors.border,
-        child: const Icon(Icons.image, color: AppColors.muted),
-      );
+    width: 80,
+    height: 80,
+    color: AppColors.border,
+    child: const Icon(Icons.image, color: AppColors.muted),
+  );
 
   Widget _buildError(Object? error) {
     final msg = error is ApiException ? error.message : 'Gagal memuat detail.';
@@ -422,7 +503,20 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   }
 
   String _fmt(DateTime d) {
-    const b = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+    const b = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
     return '${d.day} ${b[d.month - 1]} ${d.year}';
   }
 
