@@ -65,9 +65,17 @@ class AuthProvider extends ChangeNotifier {
           password1: password1,
           password2: password2,
         );
-        // Login ulang agar status sesi di CookieRequest ikut tersinkron
-        final res = await _service.login(username, password1);
-        user = res['user'] as Map<String, dynamic>;
+        try {
+          final res = await _service.login(username, password1);
+          user = res['user'] as Map<String, dynamic>;
+        } on ApiException {
+          // Akun sudah dibuat dan token sudah disimpan oleh register.
+          // Login ulang hanya menyinkronkan cookie modul lain, jadi ambil
+          // data user dari token.
+          final u = await _service.status();
+          if (u == null) rethrow;
+          user = u;
+        }
         status = AuthStatus.loggedIn;
       });
 
