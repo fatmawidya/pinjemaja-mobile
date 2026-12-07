@@ -5,6 +5,7 @@ import 'package:pinjem_aja_mobile/features/profile/models/profile.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/edit_profile_screen.dart';
+import 'package:pinjem_aja_mobile/features/profile/widgets/profile_avatar.dart';
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
@@ -72,6 +73,11 @@ class _MyProfileViewState extends State<MyProfileView> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
+            if (prof.isLoading) const LinearProgressIndicator(minHeight: 2),
+            if (prof.isStale && !prof.isLoading) ...[
+              _OfflineBanner(lastSynced: prof.lastSynced),
+              const SizedBox(height: 12),
+            ],
             if (prof.refreshError != null) ...[
               _ErrorBanner(
                 message: prof.refreshError!,
@@ -81,28 +87,41 @@ class _MyProfileViewState extends State<MyProfileView> {
             ],
             _HeaderCard(
               profile: profile,
-              onEdit: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => EditProfileScreen(initial: profile),
-                ),
+              onEdit: () {
+                if (prof.isStale) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text(
+                        'Tidak bisa mengedit saat offline. Tarik layar untuk memuat ulang.'),
+                  ));
+                  return;
+                }
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => EditProfileScreen(initial: profile),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            if (prof.isStale)
+              const _OfflineHiddenNote()
+            else ...[
+              _SectionCard(
+                title: 'Kontak & Metode Pembayaran',
+                rows: [
+                  _Row('Nomor Telepon', _orDash(profile.phoneNumber)),
+                  _Row(
+                    'Rekening Pencairan',
+                    profile.hasPaymentInfo
+                        ? '${profile.paymentProvider} • ${profile.paymentNumber}'
+                        : 'Belum diisi',
+                  ),
+                  _Row('Atas Nama', _orDash(profile.paymentHolder)),
+                ],
               ),
-            ),
-            const SizedBox(height: 12),
-            _SectionCard(
-              title: 'Kontak & Metode Pembayaran',
-              rows: [
-                _Row('Nomor Telepon', _orDash(profile.phoneNumber)),
-                _Row(
-                  'Rekening Pencairan',
-                  profile.hasPaymentInfo
-                      ? '${profile.paymentProvider} • ${profile.paymentNumber}'
-                      : 'Belum diisi',
-                ),
-                _Row('Atas Nama', _orDash(profile.paymentHolder)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _AddressCard(profile: profile),
+              const SizedBox(height: 12),
+              _AddressCard(profile: profile),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               height: 48,
@@ -157,27 +176,15 @@ class _HeaderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initial =
-        profile.username.isEmpty ? '?' : profile.username[0].toUpperCase();
-
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            CircleAvatar(
+            ProfileAvatar(
+              username: profile.username,
+              imageUrl: profile.avatarUrl,
               radius: 30,
-              backgroundColor: AppColors.primary,
-              backgroundImage: profile.avatarUrl != null
-                  ? NetworkImage(profile.avatarUrl!)
-                  : null,
-              child: profile.avatarUrl == null
-                  ? Text(initial,
-                      style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.white))
-                  : null,
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -189,10 +196,11 @@ class _HeaderCard extends StatelessWidget {
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
                           color: AppColors.text)),
-                  Text(profile.email,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 12, color: AppColors.muted)),
+                  if (profile.email.isNotEmpty)
+                    Text(profile.email,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.muted)),
                   const SizedBox(height: 4),
                   Row(
                     children: [
@@ -415,6 +423,71 @@ class _ErrorBanner extends StatelessWidget {
           ),
           TextButton(onPressed: onRetry, child: const Text('Coba lagi')),
         ],
+      ),
+    );
+  }
+}
+
+String _ago(DateTime? t) {
+  if (t == null) return 'sebelumnya';
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 1) return 'baru saja';
+  if (d.inMinutes < 60) return '${d.inMinutes} menit lalu';
+  if (d.inHours < 24) return '${d.inHours} jam lalu';
+  return '${d.inDays} hari lalu';
+}
+
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner({required this.lastSynced});
+
+  final DateTime? lastSynced;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.accent.withValues(alpha: 0.2),
+        border: Border.all(color: AppColors.accent),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_outlined,
+              size: 18, color: AppColors.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Mode offline. Menampilkan data tersimpan (diperbarui ${_ago(lastSynced)}). Tarik layar untuk memuat ulang.',
+              style: const TextStyle(fontSize: 11, color: AppColors.text),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OfflineHiddenNote extends StatelessWidget {
+  const _OfflineHiddenNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Icon(Icons.lock_outline, size: 18, color: AppColors.muted),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Data kontak, rekening, dan alamat hanya tampil saat online.',
+                style: TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -5,6 +7,7 @@ import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_dialogs.dart';
+import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.dart';
 import 'package:pinjem_aja_mobile/main.dart';
 import 'package:provider/provider.dart';
 
@@ -73,6 +76,23 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     } catch (_) {
       return null;
     }
+  }
+
+  String _resolveLocationLabel() {
+    final itemCity = widget.item?.city.trim() ?? '';
+    if (itemCity.isNotEmpty && itemCity != 'Lokasi belum diatur') {
+      return itemCity;
+    }
+    try {
+      final profileCity =
+          Provider.of<ProfileProvider>(context, listen: false)
+              .profile
+              ?.city
+              .trim() ??
+          '';
+      if (profileCity.isNotEmpty) return profileCity;
+    } catch (_) {}
+    return 'Lokasi otomatis dari profil';
   }
 
   int get _remainingSlots =>
@@ -279,21 +299,23 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.isEdit ? 'Edit Barang' : 'Tambah Barang'),
+          title: const Text('Tambah / Edit Barang'),
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildPhotoSection(),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
+                _buildFieldLabel('Nama Barang'),
+                const SizedBox(height: 6),
                 _buildTextField(
+                  fieldKey: const Key('item_name_field'),
                   controller: _nameController,
-                  label: 'Nama Barang',
-                  hint: 'Contoh: Kamera Fujifilm X-T30',
+                  hint: 'Contoh: Nintendo Switch OLED 64GB',
                   serverKey: 'name',
                   validator: (v) {
                     if ((v ?? '').trim().isEmpty) {
@@ -303,79 +325,141 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                   },
                 ),
                 const SizedBox(height: 14),
-                DropdownButtonFormField<String>(
-                  initialValue: _category,
-                  decoration: _inputDecoration('Kategori', _serverError('category')),
-                  items: itemCategories
-                      .map((c) => DropdownMenuItem(
-                            value: c.code,
-                            child: Text(c.label),
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      setState(() {
-                        _category = v;
-                        _clearServerError('category');
-                      });
-                    }
-                  },
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildFieldLabel('Kategori'),
+                          const SizedBox(height: 6),
+                          DropdownButtonFormField<String>(
+                            initialValue: _category,
+                            isExpanded: true,
+                            decoration: _inputDecoration(
+                              _serverError('category'),
+                            ),
+                            items: itemCategories
+                                .map((c) => DropdownMenuItem(
+                                      value: c.code,
+                                      child: Text(
+                                        c.label,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setState(() {
+                                  _category = v;
+                                  _clearServerError('category');
+                                });
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildFieldLabel('Kondisi'),
+                          const SizedBox(height: 6),
+                          DropdownButtonFormField<String>(
+                            initialValue: _condition,
+                            isExpanded: true,
+                            decoration: _inputDecoration(
+                              _serverError('condition'),
+                            ),
+                            items: itemConditions
+                                .map((opt) => DropdownMenuItem(
+                                      value: opt.code,
+                                      child: Text(
+                                        opt.label,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setState(() {
+                                  _condition = v;
+                                  _clearServerError('condition');
+                                });
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildFieldLabel('Harga / Hari (Rp)'),
+                          const SizedBox(height: 6),
+                          _buildTextField(
+                            fieldKey: const Key('item_price_field'),
+                            controller: _priceController,
+                            hint: 'Contoh: 35000',
+                            serverKey: 'price',
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            validator: (v) {
+                              final s = (v ?? '').trim();
+                              if (s.isEmpty) return 'Harga wajib diisi.';
+                              if (!RegExp(r'^[0-9]+$').hasMatch(s)) {
+                                return 'Masukkan angka saja, tanpa titik atau koma.';
+                              }
+                              final parsed = int.tryParse(s);
+                              if (parsed == null || parsed <= 0) {
+                                return 'Harga harus lebih dari 0.';
+                              }
+                              if (parsed > maxItemPrice) {
+                                return 'Harga terlalu besar (maksimal 99.999.999).';
+                              }
+                              return _serverError('price');
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildFieldLabel('Status'),
+                          const SizedBox(height: 6),
+                          _buildReadOnlyBox(
+                            widget.item?.statusLabel ?? 'Tersedia',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _buildFieldLabel('Lokasi (otomatis dari profil)'),
+                const SizedBox(height: 6),
+                _buildReadOnlyBox(_resolveLocationLabel()),
+                const SizedBox(height: 14),
+                _buildFieldLabel('Deskripsi Barang'),
+                const SizedBox(height: 6),
                 _buildTextField(
-                  controller: _priceController,
-                  label: 'Harga Sewa per Hari (Rp)',
-                  hint: 'Masukkan angka saja (contoh: 50000)',
-                  serverKey: 'price',
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  validator: (v) {
-                    final s = (v ?? '').trim();
-                    if (s.isEmpty) return 'Harga wajib diisi.';
-                    if (!RegExp(r'^[0-9]+$').hasMatch(s)) {
-                      return 'Masukkan angka saja, tanpa titik atau koma.';
-                    }
-                    final parsed = int.tryParse(s);
-                    if (parsed == null || parsed <= 0) {
-                      return 'Harga harus lebih dari 0.';
-                    }
-                    if (parsed > maxItemPrice) {
-                      return 'Harga terlalu besar (maksimal 99.999.999).';
-                    }
-                    return _serverError('price');
-                  },
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Kondisi Barang',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.text,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: itemConditions.map((opt) {
-                    final selected = _condition == opt.code;
-                    return ChoiceChip(
-                      label: Text(opt.label),
-                      selected: selected,
-                      selectedColor: AppColors.accent.withValues(alpha: 0.3),
-                      onSelected: (_) {
-                        setState(() {
-                          _condition = opt.code;
-                          _clearServerError('condition');
-                        });
-                      },
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 14),
-                _buildTextField(
+                  fieldKey: const Key('item_description_field'),
                   controller: _descriptionController,
-                  label: 'Deskripsi',
                   hint: 'Jelaskan kelengkapan, spesifikasi, atau aturan sewa...',
                   serverKey: 'description',
                   maxLines: 4,
@@ -386,21 +470,65 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                     return _serverError('description');
                   },
                 ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _submitting ? null : _submit,
-                    child: _submitting
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.white,
-                            ),
-                          )
-                        : Text(widget.isEdit ? 'Simpan Perubahan' : 'Tambah Barang'),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _submitting
+                            ? null
+                            : () => Navigator.of(context).pop(
+                                  _changed ? true : null,
+                                ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.text,
+                          side: const BorderSide(color: AppColors.border),
+                          backgroundColor: AppColors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          'Batal',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        onPressed: _submitting ? null : _submit,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: _submitting
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.white,
+                                ),
+                              )
+                            : const Text('Simpan Barang'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Center(
+                  child: Text(
+                    'Pastikan info pembayaran di profil sudah lengkap.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11.5, color: AppColors.muted),
                   ),
                 ),
               ],
@@ -411,113 +539,151 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     );
   }
 
-  Widget _buildPhotoSection() {
-    final total = _existingImages.length + _newImages.length;
+  Widget _buildFieldLabel(String text) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        color: AppColors.text,
+      ),
+    );
+  }
+
+  Widget _buildReadOnlyBox(String value) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Foto Barang ($total/$maxItemImages)',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.text,
+      child: Text(
+        value,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 13.5,
+          color: AppColors.muted,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPhotoSection() {
+    final total = _existingImages.length + _newImages.length;
+    return CustomPaint(
+      painter: _DashedRRectPainter(
+        color: AppColors.border,
+        radius: 14,
+      ),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          children: [
+            InkWell(
+              onTap: _remainingSlots > 0 && !_submitting ? _pickImages : null,
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.file_upload_outlined,
+                      size: 28,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      '+ Upload Foto Barang',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Maks. $maxItemImages foto (5 MB/foto). Foto pertama jadi sampul.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              TextButton.icon(
-                onPressed: _remainingSlots > 0 && !_submitting ? _pickImages : null,
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                label: const Text('Pilih Foto'),
+            ),
+            if (_imageError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _imageError!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, color: AppColors.danger),
               ),
             ],
-          ),
-          const Text(
-            'Maksimal 5 foto, 5 MB per foto. Foto pertama menjadi sampul.',
-            style: TextStyle(fontSize: 12, color: AppColors.muted),
-          ),
-          if (_imageError != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _imageError!,
-              style: const TextStyle(fontSize: 12, color: AppColors.danger),
-            ),
+            if (total > 0) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Foto Barang ($total/$maxItemImages)',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 76,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (var i = 0; i < _existingImages.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      _buildThumb(
+                        child: Image.network(
+                          _existingImages[i].url,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.broken_image),
+                        ),
+                        isCover: i == 0,
+                        onRemove: _deletingImage
+                            ? null
+                            : () => _deleteExistingImage(_existingImages[i]),
+                      ),
+                    ],
+                    for (var i = 0; i < _newImages.length; i++) ...[
+                      if (_existingImages.isNotEmpty || i > 0)
+                        const SizedBox(width: 8),
+                      _buildThumb(
+                        child: Image.memory(
+                          _newImages[i].bytes,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.broken_image),
+                        ),
+                        isCover: _existingImages.isEmpty && i == 0,
+                        onRemove: () =>
+                            setState(() => _newImages.removeAt(i)),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ],
-          if (_existingImages.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'Foto tersimpan',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.muted,
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 88,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _existingImages.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final img = _existingImages[index];
-                  return _buildThumb(
-                    child: Image.network(
-                      img.url,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-                    ),
-                    isCover: index == 0,
-                    onRemove: _deletingImage ? null : () => _deleteExistingImage(img),
-                  );
-                },
-              ),
-            ),
-          ],
-          if (_newImages.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'Foto baru yang akan diunggah',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.muted,
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 88,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _newImages.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final img = _newImages[index];
-                  return _buildThumb(
-                    child: Image.memory(
-                      img.bytes,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-                    ),
-                    isCover: _existingImages.isEmpty && index == 0,
-                    onRemove: () => setState(() => _newImages.removeAt(index)),
-                  );
-                },
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -531,7 +697,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(10),
-          child: SizedBox(width: 88, height: 88, child: child),
+          child: SizedBox(width: 76, height: 76, child: child),
         ),
         if (isCover)
           Positioned(
@@ -570,8 +736,8 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
   }
 
   Widget _buildTextField({
+    Key? fieldKey,
     required TextEditingController controller,
-    required String label,
     required String hint,
     required String serverKey,
     required String? Function(String?) validator,
@@ -580,27 +746,28 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     int maxLines = 1,
   }) {
     return TextFormField(
+      key: fieldKey,
       controller: controller,
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
       maxLines: maxLines,
-      decoration: _inputDecoration(label, _serverError(serverKey), hint: hint),
+      decoration: _inputDecoration(_serverError(serverKey), hint: hint),
       validator: validator,
       onChanged: (_) => _clearServerError(serverKey),
     );
   }
 
   InputDecoration _inputDecoration(
-    String label,
     String? errorText, {
     String? hint,
   }) {
     return InputDecoration(
-      labelText: label,
       hintText: hint,
+      hintStyle: const TextStyle(fontSize: 13, color: AppColors.muted),
       errorText: errorText,
       filled: true,
       fillColor: AppColors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
         borderSide: const BorderSide(color: AppColors.border),
@@ -611,4 +778,40 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       ),
     );
   }
+}
+
+class _DashedRRectPainter extends CustomPainter {
+  const _DashedRRectPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke;
+
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    final path = ui.Path()..addRRect(rrect);
+    const dashWidth = 6.0;
+    const dashSpace = 4.0;
+
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = (distance + dashWidth).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dashWidth + dashSpace;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRRectPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }

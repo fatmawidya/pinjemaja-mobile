@@ -3,7 +3,7 @@ import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_tab_s
 import 'package:pinjem_aja_mobile/features/search/screens/search_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/profile_screen.dart';
 import 'package:pinjem_aja_mobile/features/chat/screens/chat_screen.dart';
-import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_home_screen.dart';
 
 class MyHomePage extends StatefulWidget {
   const MyHomePage({super.key});
@@ -24,12 +24,12 @@ class MyHomePage extends StatefulWidget {
 class _MyHomePageState extends State<MyHomePage> {
   int _index = 0;
 
-  final List<Widget> _pages = const [
-    ItemListScreen(title: 'Item',    icon: Icons.inventory_2_outlined),
-    SearchScreen(title: 'Search',      icon: Icons.search),
+  late final List<Widget> _pages = [
+    ItemHomeScreen(onSearchTap: () => setState(() => _index = 1)),
+    const SearchScreen(title: 'Search', icon: Icons.search),
     TransactionTabScreen(),
-    ChatScreen(title: 'Chat',      icon: Icons.chat_bubble_outline),
-    ProfileScreen(title: 'Profile',    icon: Icons.person_outline),
+    const ChatScreen(title: 'Chat', icon: Icons.chat_bubble_outline),
+    const ProfileScreen(title: 'Profile', icon: Icons.person_outline),
   ];
 
   @override

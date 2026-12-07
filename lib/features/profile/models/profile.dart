@@ -66,6 +66,15 @@ class Profile {
         joined: DateTime.tryParse(_s(j['joined']))?.toLocal(),
       );
 
+  /// Hanya data non-sensitif untuk tampilan offline.
+  Map<String, dynamic> toCacheJson() => {
+        'user_id': userId,
+        'username': username,
+        'avatar_url': avatarUrl,
+        'rating': rating,
+        'joined': joined?.toUtc().toIso8601String(),
+      };
+
   Profile copyWith({
     String? email,
     String? phoneNumber,

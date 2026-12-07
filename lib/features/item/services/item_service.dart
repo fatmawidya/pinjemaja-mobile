@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
@@ -23,11 +25,15 @@ class ItemService {
     this._request, {
     this.httpClient,
     String? baseUrl,
+    this.authToken,
+    this.tokenProvider,
   }) : _customBaseUrl = baseUrl;
 
   final CookieRequest? _request;
   final http.Client? httpClient;
   final String? _customBaseUrl;
+  final String? authToken;
+  final FutureOr<String?> Function()? tokenProvider;
 
   String get _baseUrl {
     final raw = (_customBaseUrl ?? ApiConfig.baseUrl).trim();
@@ -193,13 +199,25 @@ class ItemService {
   }
 
   Future<Map<String, String>> _headers({bool json = false}) async {
-    final req = _request;
     final h = <String, String>{'Accept': 'application/json'};
-    if (req != null) {
-      await req.init();
-      h.addAll(req.headers);
-      h.removeWhere((k, _) => k.toLowerCase() == 'content-type');
+
+    final rawToken = (tokenProvider != null ? await tokenProvider!() : authToken)
+        ?.trim();
+    if (rawToken != null && rawToken.isNotEmpty) {
+      h['Authorization'] =
+          rawToken.contains(' ') ? rawToken : 'Token $rawToken';
+    } else {
+      final req = _request;
+      if (req != null) {
+        await req.init();
+        h.addAll(req.headers);
+        h.removeWhere((k, _) => k.toLowerCase() == 'content-type');
+        if (kIsWeb) {
+          h.removeWhere((k, _) => k.toLowerCase() == 'cookie');
+        }
+      }
     }
+
     if (json) h['Content-Type'] = 'application/json';
     return h;
   }

@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/screens/item_home_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
@@ -270,6 +271,35 @@ void main() {
       final msg = await service.deleteItemImage('item-1', 12);
       expect(msg, 'Foto berhasil dihapus.');
     });
+
+    test('ItemService mengirim header Authorization Token saat tokenProvider diisi', () async {
+      String? capturedAuth;
+      String? capturedCookie;
+      final client = MockClient((request) async {
+        capturedAuth = request.headers['Authorization'];
+        capturedCookie = request.headers['Cookie'] ?? request.headers['cookie'];
+        return http.Response(
+          jsonEncode({
+            'status': true,
+            'count': 1,
+            'items': [_sampleSummaryJson()],
+          }),
+          200,
+        );
+      });
+
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+        tokenProvider: () => 'abc123token',
+      );
+      final items = await service.fetchMyItems();
+
+      expect(items.length, 1);
+      expect(capturedAuth, 'Token abc123token');
+      expect(capturedCookie, isNull);
+    });
   });
 
   group('Item screens widget tests', () {
@@ -419,40 +449,128 @@ void main() {
       );
 
       // Pilih 1 foto
-      await tester.tap(find.text('Pilih Foto'));
+      await tester.tap(find.text('+ Upload Foto Barang'));
       await tester.pumpAndSettle();
       expect(find.text('Foto Barang (1/5)'), findsOneWidget);
 
       // Validasi harga 0 ditolak
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Nama Barang'),
+        find.byKey(const Key('item_name_field')),
         'Tenda Baru',
       );
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Harga Sewa per Hari (Rp)'),
+        find.byKey(const Key('item_price_field')),
         '0',
       );
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Deskripsi'),
+        find.byKey(const Key('item_description_field')),
         'Tenda 4 orang',
       );
       await tester.dragUntilVisible(
-        find.widgetWithText(ElevatedButton, 'Tambah Barang'),
+        find.widgetWithText(ElevatedButton, 'Simpan Barang'),
         find.byType(SingleChildScrollView),
         const Offset(0, -150),
       );
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Tambah Barang'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan Barang'));
       await tester.pumpAndSettle();
       expect(find.text('Harga harus lebih dari 0.'), findsOneWidget);
 
       // Harga valid -> hit mock 403 payment_info_required -> dialog muncul
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Harga Sewa per Hari (Rp)'),
+        find.byKey(const Key('item_price_field')),
         '75000',
       );
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Tambah Barang'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan Barang'));
       await tester.pumpAndSettle();
       expect(find.text('Info Pembayaran Diperlukan'), findsOneWidget);
+    });
+
+    testWidgets('ItemHomeScreen menampilkan section utama dan navigasi ke Rekomendasi Barang', (tester) async {
+      final requestedCategories = <String?>[];
+      final client = MockClient((request) async {
+        if (request.url.path == '/api/items/') {
+          final cat = request.url.queryParameters['category'];
+          requestedCategories.add(cat);
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': 1,
+              'items': [_sampleSummaryJson()],
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: ItemHomeScreen(service: service)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('KATEGORI'), findsOneWidget);
+      expect(find.text('REKOMENDASI BARANG'), findsOneWidget);
+      expect(find.text('Cara Pinjam di PinjemAja'), findsOneWidget);
+      expect(find.text('Kamera Fujifilm'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Lihat Semua'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lihat Semua'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ItemListScreen), findsOneWidget);
+      expect(find.text('Semua Barang'), findsOneWidget);
+    });
+
+    testWidgets('Dialog hapus barang menampilkan konfirmasi sesuai desain', (tester) async {
+      var deleted = false;
+      final client = MockClient((request) async {
+        if (request.url.path == '/api/items/my/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': deleted ? 0 : 1,
+              'items': deleted ? [] : [_sampleSummaryJson()],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'DELETE' && request.url.path.startsWith('/api/items/')) {
+          deleted = true;
+          return http.Response(
+            jsonEncode({'status': true, 'message': 'Barang berhasil dihapus.'}),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await tester.pumpWidget(MaterialApp(home: MyItemsScreen(service: service)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Hapus'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Hapus barang?'), findsOneWidget);
+      expect(find.text('Ya, Hapus'), findsOneWidget);
+
+      await tester.tap(find.text('Ya, Hapus'));
+      await tester.pumpAndSettle();
+
+      expect(deleted, isTrue);
+      expect(find.text('Kamu belum punya barang.'), findsOneWidget);
     });
   });
 }

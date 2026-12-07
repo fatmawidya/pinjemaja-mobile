@@ -111,16 +111,7 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Etalase Barang Saya')),
-      floatingActionButton: _needsLogin
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: _openCreate,
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.white,
-              icon: const Icon(Icons.add),
-              label: const Text('Tambah Barang'),
-            ),
+      appBar: AppBar(title: const Text('Etalase Barang')),
       body: _buildBody(),
     );
   }
@@ -217,41 +208,84 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
 
     return RefreshIndicator(
       onRefresh: _load,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final crossAxisCount = width >= 900 ? 4 : (width >= 600 ? 3 : 2);
-          return GridView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-            itemCount: _items.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: crossAxisCount,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 0.54,
-            ),
-            itemBuilder: (context, index) {
-              final item = _items[index];
-              return ItemCard(
-                item: item,
-                showActions: true,
-                onTap: () async {
-                  final changed = await Navigator.of(context).push<dynamic>(
-                    MaterialPageRoute(
-                      builder: (_) => ItemDetailScreen(
-                        itemId: item.id,
-                        service: _service,
-                      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Barang Milik Saya (${_items.length})',
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.text,
+                  ),
+                ),
+                ElevatedButton.icon(
+                  onPressed: _openCreate,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: AppColors.primary,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
                     ),
-                  );
-                  if (changed == true && mounted) _load();
-                },
-                onEdit: () => _openEdit(item),
-                onDelete: () => _deleteItem(item),
-              );
-            },
-          );
-        },
+                    minimumSize: const Size(0, 34),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text(
+                    'Tambah Barang',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final crossAxisCount = width >= 900 ? 4 : (width >= 600 ? 3 : 2);
+                return GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  itemCount: _items.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: crossAxisCount,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 0.54,
+                  ),
+                  itemBuilder: (context, index) {
+                    final item = _items[index];
+                    return ItemCard(
+                      item: item,
+                      showActions: true,
+                      onTap: () async {
+                        final changed = await Navigator.of(context).push<dynamic>(
+                          MaterialPageRoute(
+                            builder: (_) => ItemDetailScreen(
+                              itemId: item.id,
+                              service: _service,
+                            ),
+                          ),
+                        );
+                        if (changed == true && mounted) _load();
+                      },
+                      onEdit: () => _openEdit(item),
+                      onDelete: () => _deleteItem(item),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

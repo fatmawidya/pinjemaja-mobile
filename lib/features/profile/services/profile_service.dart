@@ -3,9 +3,9 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/config/api_config.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/profile/models/profile.dart';
 import 'package:pinjem_aja_mobile/features/profile/models/public_profile.dart';
 
@@ -23,9 +23,9 @@ class AvatarUpload {
 }
 
 class ProfileService {
-  ProfileService(this._request);
+  ProfileService(this._tokens);
 
-  final CookieRequest _request;
+  final TokenStore _tokens;
 
   String get _base => '${ApiConfig.baseUrl}/api/profile';
 
@@ -105,11 +105,10 @@ class ProfileService {
 
   // ---------- helper ----------
 
-  /// Cookie sesi dibawa dari CookieRequest. Content-Type diatur sendiri.
+  /// Token dibawa dari TokenStore. Content-Type diatur sendiri.
   Future<Map<String, String>> _headers({bool json = false}) async {
-    await _request.init(); // muat cookie tersimpan (cold start)
-    final h = Map<String, String>.from(_request.headers)
-      ..removeWhere((k, _) => k.toLowerCase() == 'content-type');
+    await _tokens.ensureLoaded();
+    final h = Map<String, String>.from(_tokens.authHeaders);
     if (json) h['Content-Type'] = 'application/json';
     return h;
   }
@@ -165,7 +164,10 @@ class ProfileService {
   Map<String, dynamic> _profileMap(Map<String, dynamic> body) {
     final raw = body['profile'];
     if (raw is! Map) {
-      throw ApiException('Respons server tidak sesuai format yang diharapkan.');
+      throw ApiException(
+        'Respons server tidak sesuai format yang diharapkan.',
+        statusCode: 502,
+      );
     }
     return Map<String, dynamic>.from(raw);
   }
@@ -176,7 +178,7 @@ class ProfileService {
     } on ApiException {
       rethrow;
     } catch (_) {
-      throw ApiException('Data profil dari server tidak valid.');
+      throw ApiException('Data profil dari server tidak valid.', statusCode: 502);
     }
   }
 
@@ -186,7 +188,7 @@ class ProfileService {
     } on ApiException {
       rethrow;
     } catch (_) {
-      throw ApiException('Data profil dari server tidak valid.');
+      throw ApiException('Data profil dari server tidak valid.', statusCode: 502);
     }
   }
 }
