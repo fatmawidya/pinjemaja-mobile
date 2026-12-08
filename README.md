@@ -145,6 +145,13 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 | `DELETE` | `/api/chat/messages/<int:id>/` | Ya | Hapus pesan sendiri untuk semua peserta |
 | `POST` | `/api/chat/messages/<int:id>/hide/` | Ya | Hapus pesan sendiri dari riwayat pengguna saat ini saja |
 
+Semua request chat memakai header Authorization dari TokenStore.authHeaders.
+Login dan registrasi tetap melalui AuthService/AuthScreen. Respons 401 menghapus
+token yang kedaluwarsa, menghentikan polling, dan menampilkan opsi Masuk lagi.
+Respons chat memakai status dan message dengan payload tingkat atas conversations,
+conversation/conversation_id, messages, chat_message, atau message_id sesuai
+endpoint. Payload ini tidak dibungkus dalam field data.
+
 Untuk uji chat lokal, jalankan Django dengan API chat di port 8000.
 Jalankan Flutter Web dengan flag LOCAL=true, lalu masuk dengan akun Django lokal.
 Chat dari profil dan detail barang memakai satu riwayat per orang. Saat masuk
