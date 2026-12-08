@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/services/item_auth_helper.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
 import 'package:pinjem_aja_mobile/features/search/screens/search_screen.dart';
 import 'package:pinjem_aja_mobile/main.dart';
-import 'package:provider/provider.dart';
 
 class ItemHomeScreen extends StatefulWidget {
   const ItemHomeScreen({
@@ -30,26 +29,24 @@ class _ItemHomeScreenState extends State<ItemHomeScreen> {
   late final ItemService _service;
   List<ItemSummary> _items = const [];
   bool _loading = true;
+  bool _needsLogin = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _service = widget.service ?? ItemService(_tryReadCookieRequest());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  CookieRequest? _tryReadCookieRequest() {
-    try {
-      return Provider.of<CookieRequest>(context, listen: false);
-    } catch (_) {
-      return null;
-    }
+    _service = resolveItemService(context, widget.service);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ensureItemAuthChecked(context);
+      _load();
+    });
   }
 
   Future<void> _load() async {
     setState(() {
       _loading = true;
+      _needsLogin = false;
       _error = null;
     });
     try {
@@ -61,7 +58,12 @@ class _ItemHomeScreenState extends State<ItemHomeScreen> {
       });
     } on ItemApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 401) {
+        await clearItemAuthSession(context);
+        if (!mounted) return;
+      }
       setState(() {
+        _needsLogin = e.statusCode == 401;
         _error = e.message;
         _loading = false;
       });
@@ -467,7 +469,16 @@ class _ItemHomeScreenState extends State<ItemHomeScreen> {
                   style: const TextStyle(fontSize: 12.5, color: AppColors.text),
                 ),
                 const SizedBox(height: 10),
-                ElevatedButton(onPressed: _load, child: const Text('Coba Lagi')),
+                if (_needsLogin)
+                  ElevatedButton(
+                    onPressed: () async {
+                      final loggedIn = await openItemAuthScreen(context);
+                      if (loggedIn && mounted) _load();
+                    },
+                    child: const Text('Masuk / Daftar'),
+                  )
+                else
+                  ElevatedButton(onPressed: _load, child: const Text('Coba Lagi')),
               ],
             ),
           )
