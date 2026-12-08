@@ -19,9 +19,15 @@ class ApiParser {
     if (map['status'] == true) return map;
 
     final code = map['_statusCode'] as int?;
-    if (code == 401 || code == 403) {
+    if (code == 401) {
       throw ApiException('Sesi berakhir. Silakan masuk lagi.', statusCode: 401);
     }
+
+    // 403 = Akses ditolak (sudah login, tapi tidak punya izin)
+    if (code == 403) {
+      throw ApiException('Akses ditolak. Kamu tidak memiliki izin untuk tindakan ini.', statusCode: 403);
+    }
+    
     if (code == 404) {
       throw ApiException('Data tidak ditemukan.', statusCode: 404);
     }
