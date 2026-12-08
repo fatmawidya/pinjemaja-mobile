@@ -5,6 +5,7 @@ import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/main.dart';
+import 'package:pinjem_aja_mobile/menu.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
 
@@ -118,6 +119,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
           Expanded(child: _buildBody()),
         ],
       ),
+      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 0),
     );
   }
 
@@ -132,7 +134,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: AppColors.text,
+              color: AppColors.primary,
             ),
           ),
           ElevatedButton.icon(

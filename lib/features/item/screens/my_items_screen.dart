@@ -5,6 +5,7 @@ import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_dialogs.dart';
 import 'package:pinjem_aja_mobile/main.dart';
+import 'package:pinjem_aja_mobile/menu.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
 
@@ -127,6 +128,7 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Etalase Barang')),
       body: _buildBody(),
+      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 4),
     );
   }
 
@@ -240,7 +242,7 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
                   style: const TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.text,
+                    color: AppColors.primary,
                   ),
                 ),
                 ElevatedButton.icon(
