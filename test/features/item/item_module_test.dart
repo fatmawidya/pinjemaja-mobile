@@ -518,6 +518,11 @@ void main() {
         find.byKey(const Key('item_description_field')),
         'Tenda 4 orang',
       );
+      await tester.ensureVisible(find.byKey(const Key('item_category_field')));
+      await tester.tap(find.byKey(const Key('item_category_field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camping').last);
+      await tester.pumpAndSettle();
       await tester.dragUntilVisible(
         find.widgetWithText(ElevatedButton, 'Simpan Barang'),
         find.byType(SingleChildScrollView),
@@ -745,10 +750,22 @@ void main() {
             ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
           ],
           child: MaterialApp(
-            home: ItemFormScreen(service: service),
+            home: ItemFormScreen(
+              service: service,
+              onPickImages: () async => [
+                ItemImageUpload(
+                  bytes: _tinyPng,
+                  filename: 'sample.png',
+                  mimeType: 'image/png',
+                ),
+              ],
+            ),
           ),
         ),
       );
+
+      await tester.tap(find.text('+ Upload Foto Barang'));
+      await tester.pumpAndSettle();
 
       await tester.enterText(
         find.byKey(const Key('item_name_field')),
@@ -762,6 +779,11 @@ void main() {
         find.byKey(const Key('item_description_field')),
         'Tenda 4 orang',
       );
+      await tester.ensureVisible(find.byKey(const Key('item_category_field')));
+      await tester.tap(find.byKey(const Key('item_category_field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camping').last);
+      await tester.pumpAndSettle();
       await tester.dragUntilVisible(
         find.widgetWithText(ElevatedButton, 'Simpan Barang'),
         find.byType(SingleChildScrollView),
@@ -774,6 +796,43 @@ void main() {
       expect(tokens.hasToken, isFalse);
       expect(find.text('Sesi berakhir. Silakan masuk lagi.'), findsOneWidget);
       expect(find.byType(AuthScreen), findsOneWidget);
+    });
+
+    testWidgets('ItemFormScreen mewajibkan foto, nama, kategori, harga, dan deskripsi', (tester) async {
+      var callCount = 0;
+      final client = MockClient((request) async {
+        callCount++;
+        return http.Response('{}', 404);
+      });
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: ItemFormScreen(service: service)),
+      );
+
+      // Kirim form kosong: semua field wajib harus menampilkan pesan error
+      // dan tidak ada request yang terkirim ke server.
+      await tester.dragUntilVisible(
+        find.widgetWithText(ElevatedButton, 'Simpan Barang'),
+        find.byType(SingleChildScrollView),
+        const Offset(0, -150),
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan Barang'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Foto barang wajib diunggah (minimal 1 foto).'),
+        findsOneWidget,
+      );
+      expect(find.text('Nama barang wajib diisi.'), findsOneWidget);
+      expect(find.text('Kategori wajib dipilih.'), findsOneWidget);
+      expect(find.text('Harga wajib diisi.'), findsOneWidget);
+      expect(find.text('Deskripsi wajib diisi.'), findsOneWidget);
+      expect(callCount, 0);
     });
   });
 }
