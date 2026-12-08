@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -18,6 +18,7 @@ class UploadProofScreen extends StatefulWidget {
 class _UploadProofScreenState extends State<UploadProofScreen> {
   final _picker = ImagePicker();
   XFile? _pickedFile;
+  Uint8List? _pickedBytes;
   bool _isUploading = false;
 
   static const _maxSize = 5 * 1024 * 1024; // 5MB
@@ -44,7 +45,12 @@ class _UploadProofScreenState extends State<UploadProofScreen> {
       return;
     }
 
-    setState(() => _pickedFile = file);
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    setState(() {
+      _pickedFile = file;
+      _pickedBytes = bytes;
+    });
   }
 
   // =========================================================
@@ -54,12 +60,12 @@ class _UploadProofScreenState extends State<UploadProofScreen> {
   Future<void> _upload() async {
     if (_pickedFile == null) return;
 
+    final api = context.read<ApiClient>();
     setState(() => _isUploading = true);
     try {
-      final bytes = await _pickedFile!.readAsBytes();
+      final bytes = _pickedBytes ?? await _pickedFile!.readAsBytes();
       final mime = _pickedFile!.mimeType ?? 'image/jpeg';
 
-      final api = context.read<ApiClient>();
       await api.uploadBukti(
         widget.transaksiId,
         bytes,
@@ -153,8 +159,8 @@ class _UploadProofScreenState extends State<UploadProofScreen> {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.file(
-              File(_pickedFile!.path),
+            child: Image.memory(
+              _pickedBytes!,
               height: 300,
               fit: BoxFit.contain,
             ),

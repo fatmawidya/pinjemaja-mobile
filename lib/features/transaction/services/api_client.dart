@@ -15,6 +15,18 @@ class ApiClient {
   final String? Function() _getToken;
   final String baseUrl;
 
+  Map<String, String> get imageHeaders {
+    final token = _getToken();
+    return {
+      if (token != null && token.isNotEmpty) 'Authorization': 'Token $token',
+    };
+  }
+
+  String resolveMediaUrl(String url) {
+    final uri = Uri.parse(url);
+    return uri.hasScheme ? url : Uri.parse(baseUrl).resolve(url).toString();
+  }
+
   String get _base => '$baseUrl/api/transactions';
 
   // HEADER (token auth)

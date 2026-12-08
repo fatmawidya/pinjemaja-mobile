@@ -83,7 +83,7 @@ class _RatingDialogState extends State<RatingDialog> {
 
             if (_rating > 0)
               Text(
-                '${_rating} dari 5 bintang',
+                '$_rating dari 5 bintang',
                 style: TextStyle(
                   color: Colors.amber[800],
                   fontWeight: FontWeight.w600,
