@@ -1,3 +1,8 @@
+import 'package:pinjem_aja_mobile/features/chat/widgets/chat_item_card.dart';
+import 'package:pinjem_aja_mobile/features/chat/widgets/message_delete_dialog.dart';
+import 'package:pinjem_aja_mobile/features/chat/models/chat_models.dart';
+import 'package:pinjem_aja_mobile/features/chat/widgets/message_bubble.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -20,6 +25,257 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'message starts left and footer orders edited, time, and menu on the right',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var deletionRequested = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ChatMessageBubble(
+              message: ChatMessage(
+                id: 1,
+                senderId: 1,
+                text: 'Pesan barang yang sudah diperbarui',
+                createdAt: DateTime(2026, 12, 8),
+                isDeleted: false,
+                editedAt: DateTime(2026, 12, 8, 1),
+                contextItem: const ChatItem(
+                  id: 'camera',
+                  name: 'Kamera dengan nama panjang untuk tes layout',
+                  price: 20000,
+                ),
+              ),
+              mine: true,
+              onEdit: () {},
+              onDelete: () => deletionRequested = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final edited = tester.getRect(find.text('edited'));
+      final content = tester.getRect(
+        find.text('Pesan barang yang sudah diperbarui'),
+      );
+      final item = tester.getRect(find.byType(ChatItemCard));
+      final timeFinder = find.byWidgetPredicate(
+        (widget) => widget is Text && widget.textAlign == TextAlign.right,
+      );
+      final time = tester.getRect(timeFinder);
+      final menu = tester.getRect(find.byTooltip('Opsi pesan'));
+      expect(content.left, closeTo(item.left, 0.1));
+      expect(
+        (tester.widget<Text>(find.text('Pesan barang yang sudah diperbarui')))
+            .textAlign,
+        TextAlign.left,
+      );
+      expect(edited.right, lessThan(time.left));
+      expect(time.right, lessThanOrEqualTo(menu.left));
+      expect(edited.center.dy, closeTo(time.center.dy, 0.1));
+      expect(edited.top, greaterThan(content.bottom));
+      await tester.tap(find.byTooltip('Opsi pesan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Hapus'), findsOneWidget);
+      expect(find.text('Hapus untuk saya'), findsNothing);
+      expect(find.text('Hapus untuk semua'), findsNothing);
+      await tester.tap(find.text('Hapus'));
+      await tester.pumpAndSettle();
+      expect(deletionRequested, isTrue);
+    },
+  );
+
+  testWidgets('received messages have no edit or deletion menu', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatMessageBubble(
+            message: ChatMessage(
+              id: 1,
+              senderId: 2,
+              text: 'Pesan orang lain',
+              createdAt: DateTime(2026, 12, 8),
+              isDeleted: false,
+            ),
+            mine: false,
+            onEdit: () {},
+            onDelete: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.byTooltip('Opsi pesan'), findsNothing);
+  });
+
+  testWidgets(
+    'delete chooses a scope before confirmation and cancellation keeps the message',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final results = <ChatDeletion?>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async =>
+                    results.add(await confirmChatDeletion(context)),
+                child: const Text('Mulai hapus'),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (final choice in ['Hapus untuk saya', 'Hapus untuk semua']) {
+        await tester.tap(find.text('Mulai hapus'));
+        await tester.pumpAndSettle();
+        expect(find.text('Hapus pesan?'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text(choice));
+        await tester.pumpAndSettle();
+        expect(find.text('Hapus pesan?'), findsOneWidget);
+        expect(
+          find.text(
+            choice == 'Hapus untuk saya'
+                ? 'Pesan ini akan dihapus dari riwayatmu saja.'
+                : 'Pesan ini akan dihapus untuk semua peserta.',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Batal'));
+        await tester.pumpAndSettle();
+        expect(results.last, isNull);
+        await tester.tap(find.text('Mulai hapus'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(choice));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Hapus'));
+        await tester.pumpAndSettle();
+        expect(
+          results.last,
+          choice == 'Hapus untuk saya'
+              ? ChatDeletion.forMe
+              : ChatDeletion.forEveryone,
+        );
+      }
+    },
+  );
+
+  test(
+    'unread badge counts people and filter follows account changes',
+    () async {
+      final inbox = ChatInboxProvider(
+        ChatService(
+          () async => {},
+          client: MockClient(
+            (_) async => _response({
+              'conversations': [
+                for (final row in [
+                  (1, 17, 5),
+                  (2, 18, 2),
+                  (3, 19, 0),
+                  (4, 17, 7),
+                ])
+                  {
+                    'id': row.$1,
+                    'other_user_id': row.$2,
+                    'other_username': 'user${row.$2}',
+                    'last_message': 'Halo',
+                    'last_activity_at': '2026-12-08T08:00:00Z',
+                    'unread_count': row.$3,
+                  },
+              ],
+            }),
+          ),
+        ),
+      );
+      addTearDown(inbox.dispose);
+      await inbox.load();
+      expect(inbox.unreadPeopleCount, 2);
+      inbox.filterUnread(true);
+      expect(inbox.visibleConversations.length, 3);
+      inbox.syncUser(1);
+      inbox.syncUser(null);
+      await Future<void>.delayed(Duration.zero);
+      expect(inbox.unreadPeopleCount, 0);
+      expect(inbox.visibleConversations, isEmpty);
+    },
+  );
+
+  test('item context survives failed send and hide removes only the selected message', () async {
+    var failSend = true;
+    final thread = ChatThreadProvider(
+      ChatService(
+        () async => {},
+        client: MockClient((request) async {
+          if (request.url.path.contains('/start/')) {
+            return _response({
+              'conversation': {
+                'id': 8,
+                'other_user_id': 17,
+                'other_username': 'pemilik',
+                'last_activity_at': '2026-12-08T08:00:00Z',
+                'unread_count': 0,
+                'context_item': {
+                  'id': 'camera-id',
+                  'name': 'Kamera',
+                  'price': 20000,
+                },
+              },
+            });
+          }
+          if (request.method == 'GET') return _response({'messages': []});
+          if (request.url.path.endsWith('/hide/')) {
+            return _response({'message_id': 9});
+          }
+          expect(jsonDecode(request.body)['item_id'], 'camera-id');
+          if (failSend) {
+            return _response({'message': 'Gagal sementara'}, code: 500);
+          }
+          return _response({
+            'chat_message': {
+              'id': 9,
+              'sender': 1,
+              'text': 'Halo',
+              'created_at': '2026-12-08T08:00:00Z',
+              'deleted_for_everyone': false,
+              'edited_at': '2026-12-08T08:01:00Z',
+              'context_item': {
+                'id': 'camera-id',
+                'name': 'Kamera',
+                'price': 20000,
+              },
+            },
+          });
+        }),
+      ),
+      itemId: 'camera-id',
+    );
+    addTearDown(thread.dispose);
+    await thread.load();
+    expect(thread.contextItem?.name, 'Kamera');
+    await expectLater(thread.send('Halo'), throwsA(isA<ApiException>()));
+    expect(thread.contextItem?.name, 'Kamera');
+    failSend = false;
+    await thread.send('Halo');
+    expect(thread.contextItem, isNull);
+    expect(thread.messages!.single.editedAt, isNotNull);
+    expect(thread.messages!.single.contextItem?.name, 'Kamera');
+    await thread.hide(9);
+    expect(thread.messages, isEmpty);
+  });
+
   test('distinguishes an expired session from a permission denial', () async {
     final responses = [
       _response({'code': 'not_authenticated'}, code: 403),
@@ -170,7 +426,7 @@ void main() {
     await thread.load();
     expect(thread.error, isNull);
     expect(thread.conversation?.id, 28);
-    expect(thread.conversation?.itemName, isNull);
+    expect(thread.contextItem, isNull);
     expect(calls, [
       'POST /api/chat/start/user/17/',
       'GET /api/chat/conversations/28/messages/',
