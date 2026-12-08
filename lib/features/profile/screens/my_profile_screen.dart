@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pinjem_aja_mobile/main.dart' show AppColors;
+import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/models/profile.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.dart';
@@ -41,6 +42,12 @@ class _MyProfileViewState extends State<MyProfileView> {
         content: Text(auth.error ?? 'Tidak dapat keluar. Periksa koneksimu.'),
       ));
     }
+  }
+
+  void _openMyItems() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const MyItemsScreen()),
+    );
   }
 
   @override
@@ -126,10 +133,7 @@ class _MyProfileViewState extends State<MyProfileView> {
             SizedBox(
               height: 48,
               child: OutlinedButton(
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('Etalase barang tersambung ke modul Item.')),
-                ),
+                onPressed: _openMyItems,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.primary,
                   side: const BorderSide(color: AppColors.primary),

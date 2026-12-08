@@ -6,6 +6,7 @@ import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
 import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 
 class AuthService {
+  // ignore: prefer_initializing_formals
   AuthService(this._tokens, {http.Client? client}) : _client = client;
 
   final TokenStore _tokens;
