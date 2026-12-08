@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
 import 'package:pinjem_aja_mobile/features/chat/models/chat_models.dart';
+import 'package:pinjem_aja_mobile/features/chat/services/chat_service.dart';
 
 class MessageComposer extends StatefulWidget {
   const MessageComposer({
     super.key,
     required this.saving,
     required this.onSend,
+    this.enabled = true,
   });
 
   final bool saving;
+  final bool enabled;
   final Future<bool> Function(String) onSend;
 
   @override
@@ -28,7 +31,12 @@ class _MessageComposerState extends State<MessageComposer> {
   }
 
   Future<void> _submit() async {
-    if (_submitting || widget.saving || !_form.currentState!.validate()) return;
+    if (_submitting ||
+        widget.saving ||
+        !widget.enabled ||
+        !_form.currentState!.validate()) {
+      return;
+    }
     final draft = _text.text;
     _submitting = true;
     try {
@@ -68,7 +76,7 @@ class _MessageComposerState extends State<MessageComposer> {
               const SizedBox(width: 8),
               IconButton.filled(
                 tooltip: 'Kirim pesan',
-                onPressed: widget.saving ? null : _submit,
+                onPressed: widget.saving || !widget.enabled ? null : _submit,
                 icon: widget.saving
                     ? const SizedBox.square(
                         dimension: 18,
@@ -118,6 +126,9 @@ class _EditChatMessageDialogState extends State<EditChatMessageDialog> {
     });
     try {
       await widget.save(_text.text);
+      if (mounted) Navigator.of(context).pop();
+    } on ChatSessionExpired {
+      // The thread shows the sign-in action when the dialog closes.
       if (mounted) Navigator.of(context).pop();
     } on ApiException catch (error) {
       if (mounted) {

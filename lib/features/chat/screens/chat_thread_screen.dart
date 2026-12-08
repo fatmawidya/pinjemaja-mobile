@@ -1,10 +1,16 @@
+import 'package:pinjem_aja_mobile/features/chat/widgets/message_bubble.dart';
+import 'package:pinjem_aja_mobile/features/chat/widgets/chat_item_card.dart';
+import 'package:pinjem_aja_mobile/features/profile/screens/public_profile_screen.dart';
+import 'package:pinjem_aja_mobile/features/chat/widgets/message_delete_dialog.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
 import 'package:pinjem_aja_mobile/features/chat/models/chat_models.dart';
 import 'package:pinjem_aja_mobile/features/chat/providers/chat_provider.dart';
+import 'package:pinjem_aja_mobile/features/chat/screens/chat_sign_in.dart';
 import 'package:pinjem_aja_mobile/features/chat/services/chat_service.dart';
 import 'package:pinjem_aja_mobile/features/chat/widgets/chat_status.dart';
 import 'package:pinjem_aja_mobile/features/chat/widgets/message_composer.dart';
@@ -31,12 +37,22 @@ class ChatThreadScreen extends StatelessWidget {
   final int? userId;
   final int? targetUserId;
 
-  static void openForItem(BuildContext context, String itemId) {
-    final userId = context.read<AuthProvider>().user?['id'];
-    if (userId is! int) return;
-    Navigator.of(context).push(
+  static Future<void> openForItem(BuildContext context, String itemId) async {
+    final auth = context.read<AuthProvider?>();
+    if (auth != null && (!auth.isLoggedIn || auth.user?['id'] is! int)) {
+      if (!await signInForChat(context)) return;
+    }
+    if (!context.mounted) return;
+    final viewerId = auth?.user?['id'];
+    if (auth?.isLoggedIn != true || viewerId is! int) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Masuk untuk membuka chat barang ini.')),
+      );
+      return;
+    }
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatThreadScreen(itemId: itemId, userId: userId),
+        builder: (_) => ChatThreadScreen(itemId: itemId, userId: viewerId),
       ),
     );
   }
@@ -89,13 +105,18 @@ class ChatThreadScreen extends StatelessWidget {
     }
     return ChangeNotifierProvider<ChatThreadProvider>(
       key: ValueKey(viewerId),
-      create: (context) => ChatThreadProvider(
-        ChatService.session(context.read<CookieRequest>()),
-        conversation: conversation,
-        itemId: itemId,
-        targetUserId: targetUserId,
-      )..load(),
-      child: _Thread(userId: viewerId),
+      create: (context) {
+        final inbox = context.read<ChatInboxProvider?>();
+        final provider = ChatThreadProvider(
+          ChatService(context.read<TokenStore>()),
+          conversation: conversation,
+          itemId: itemId,
+          targetUserId: targetUserId,
+        );
+        provider.load().then((_) => inbox?.load(quiet: true));
+        return provider;
+      },
+      child: ChatSessionListener(child: _Thread(userId: viewerId)),
     );
   }
 }
@@ -122,8 +143,13 @@ class _ThreadState extends State<_Thread> {
         return;
       }
       final provider = context.read<ChatThreadProvider>();
-      if (provider.messages != null) provider.load(quiet: true);
+      if (provider.messages != null) _reload(provider);
     });
+  }
+
+  Future<void> _reload(ChatThreadProvider provider) async {
+    await provider.load(quiet: true);
+    if (mounted) context.read<ChatInboxProvider?>()?.load(quiet: true);
   }
 
   @override
@@ -138,9 +164,20 @@ class _ThreadState extends State<_Thread> {
       await action();
       if (mounted && success != null) _feedback(success);
       return true;
+    } on ChatSessionExpired {
+      return false;
     } on ApiException catch (error) {
       if (mounted) _feedback(error.message);
       return false;
+    }
+  }
+
+  Future<void> _signIn() async {
+    final provider = context.read<ChatThreadProvider>();
+    if (!await signInForChat(context) || !mounted) return;
+    final auth = context.read<AuthProvider>();
+    if (auth.isLoggedIn && auth.user?['id'] == widget.userId) {
+      await provider.load();
     }
   }
 
@@ -153,6 +190,7 @@ class _ThreadState extends State<_Thread> {
   Future<bool> _send(String text) async {
     final provider = context.read<ChatThreadProvider>();
     final sent = await _run(() => provider.send(text));
+    if (mounted) context.read<ChatInboxProvider?>()?.load(quiet: true);
     if (sent && mounted && _scroll.hasClients) {
       _scroll.animateTo(
         0,
@@ -175,26 +213,16 @@ class _ThreadState extends State<_Thread> {
   }
 
   Future<void> _delete(ChatMessage message) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Hapus pesan?'),
-        content: const Text('Pesan ini akan dihapus untuk semua peserta.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    if (message.senderId != widget.userId || message.isDeleted) return;
+    final deletion = await confirmChatDeletion(context);
+    if (deletion == null || !mounted) return;
     final provider = context.read<ChatThreadProvider>();
-    await _run(() => provider.delete(message.id), success: 'Pesan dihapus.');
+    final onlyMe = deletion == ChatDeletion.forMe;
+    await _run(
+      () => onlyMe ? provider.hide(message.id) : provider.delete(message.id),
+      success: onlyMe ? 'Pesan dihapus untuk saya.' : 'Pesan dihapus.',
+    );
+    if (mounted) context.read<ChatInboxProvider?>()?.load(quiet: true);
   }
 
   @override
@@ -202,6 +230,7 @@ class _ThreadState extends State<_Thread> {
     final provider = context.watch<ChatThreadProvider>();
     final conversation = provider.conversation;
     final messages = provider.messages;
+    final canModify = !provider.saving && !provider.sessionExpired;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -212,11 +241,22 @@ class _ThreadState extends State<_Thread> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          if (conversation?.otherUserId != null)
+            IconButton(
+              tooltip: 'Lihat profil pemilik',
+              icon: const Icon(Icons.storefront_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      PublicProfileScreen(userId: conversation!.otherUserId!),
+                ),
+              ),
+            ),
           IconButton(
             tooltip: 'Muat ulang pesan',
-            onPressed: provider.loading || provider.saving
+            onPressed: provider.loading || !canModify
                 ? null
-                : () => provider.load(),
+                : () => _reload(provider),
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -227,25 +267,21 @@ class _ThreadState extends State<_Thread> {
             constraints: const BoxConstraints(maxWidth: 640),
             child: Column(
               children: [
-                if (conversation != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: Text(
-                      conversation.itemName ?? 'Chat umum',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                  ),
                 if (messages != null && provider.error != null)
                   Semantics(
                     liveRegion: true,
                     child: Padding(
                       padding: const EdgeInsets.all(8),
-                      child: Text(provider.error!, textAlign: TextAlign.center),
+                      child: Column(
+                        children: [
+                          Text(provider.error!, textAlign: TextAlign.center),
+                          if (provider.sessionExpired)
+                            OutlinedButton(
+                              onPressed: provider.loading ? null : _signIn,
+                              child: const Text('Masuk lagi'),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 Expanded(
@@ -268,24 +304,31 @@ class _ThreadState extends State<_Thread> {
                             final message =
                                 messages[messages.length - 1 - index];
                             final mine = message.senderId == widget.userId;
-                            return _MessageBubble(
+                            return ChatMessageBubble(
                               key: ValueKey(message.id),
                               message: message,
                               mine: mine,
-                              onEdit:
-                                  mine && !message.isDeleted && !provider.saving
+                              onEdit: mine && !message.isDeleted && canModify
                                   ? () => _edit(message)
                                   : null,
-                              onDelete:
-                                  mine && !message.isDeleted && !provider.saving
+                              onDelete: mine && !message.isDeleted && canModify
                                   ? () => _delete(message)
                                   : null,
                             );
                           },
                         ),
                 ),
+                if (provider.contextItem case final item?)
+                  ChatItemCard(
+                    item: item,
+                    onRemove: canModify ? provider.clearContext : null,
+                  ),
                 if (messages != null)
-                  MessageComposer(saving: provider.saving, onSend: _send),
+                  MessageComposer(
+                    saving: provider.saving,
+                    enabled: !provider.sessionExpired,
+                    onSend: _send,
+                  ),
               ],
             ),
           ),
@@ -299,102 +342,13 @@ class _ThreadState extends State<_Thread> {
       return const Center(child: CircularProgressIndicator());
     }
     return ChatStatus(
-      icon: Icons.cloud_off_outlined,
+      icon: provider.sessionExpired
+          ? Icons.lock_outline
+          : Icons.cloud_off_outlined,
       title: provider.error ?? 'Percakapan belum dapat dimuat.',
       action: OutlinedButton(
-        onPressed: () => provider.load(),
-        child: const Text('Coba lagi'),
-      ),
-    );
-  }
-}
-
-enum _MessageAction { edit, delete }
-
-class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({
-    super.key,
-    required this.message,
-    required this.mine,
-    this.onEdit,
-    this.onDelete,
-  });
-
-  final ChatMessage message;
-  final bool mine;
-  final VoidCallback? onEdit;
-  final VoidCallback? onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final date = message.createdAt.toLocal();
-    final localization = MaterialLocalizations.of(context);
-    final clock = localization.formatTimeOfDay(TimeOfDay.fromDateTime(date));
-    final label = DateUtils.isSameDay(date, DateTime.now())
-        ? clock
-        : '${localization.formatShortDate(date)} · $clock';
-    return Padding(
-      padding: EdgeInsets.only(
-        left: mine ? 32 : 0,
-        right: mine ? 0 : 32,
-        bottom: 8,
-      ),
-      child: Align(
-        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 9, 12, 7),
-          decoration: BoxDecoration(
-            color: mine
-                ? colors.primaryContainer
-                : colors.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                message.isDeleted ? 'Pesan telah dihapus' : message.text,
-                style: TextStyle(
-                  color: mine ? colors.onPrimaryContainer : colors.onSurface,
-                  fontStyle: message.isDeleted
-                      ? FontStyle.italic
-                      : FontStyle.normal,
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(label, style: theme.textTheme.labelSmall),
-                  ),
-                  if (onEdit != null)
-                    PopupMenuButton<_MessageAction>(
-                      tooltip: 'Opsi pesan',
-                      icon: const Icon(Icons.more_horiz, size: 18),
-                      constraints: const BoxConstraints(minWidth: 136),
-                      onSelected: (value) => switch (value) {
-                        _MessageAction.edit => onEdit?.call(),
-                        _MessageAction.delete => onDelete?.call(),
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: _MessageAction.edit,
-                          child: Text('Edit pesan'),
-                        ),
-                        PopupMenuItem(
-                          value: _MessageAction.delete,
-                          child: Text('Hapus pesan'),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        onPressed: provider.sessionExpired ? _signIn : () => provider.load(),
+        child: Text(provider.sessionExpired ? 'Masuk lagi' : 'Coba lagi'),
       ),
     );
   }

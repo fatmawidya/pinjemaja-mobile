@@ -537,7 +537,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: () => ChatThreadScreen.openForItem(context, item.id),
+                          onPressed: () => ChatThreadScreen.openForItem(
+                            context,
+                            item.id,
+                          ),
                           icon: const Icon(
                             Icons.chat_bubble_outline,
                             size: 18,
@@ -564,14 +567,13 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                                       builder: (_) => TransactionFormScreen(
                                         itemId: item.id,
                                         itemNama: item.name,
-                                        itemHarga: item.price.toString(), // Pastikan tipe data sesuai
+                                        itemHarga: item.price.toString(),
                                         itemImageUrl: item.images.isNotEmpty ? item.images.first.url : null,
                                       ),
                                     ),
                                   );
 
-                                  // Jika berhasil dibuat, refresh halaman detail
-                                  if (created == true && mounted) {
+                                                                    if (created == true && mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
                                         content: Text('Permintaan peminjaman berhasil diajukan.'),

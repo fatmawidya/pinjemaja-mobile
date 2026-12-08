@@ -74,12 +74,12 @@ Pinjem Aja adalah platform berbasis komunitas yang memungkinkan pengguna meminja
 3. Aplikasi Flutter memanggil endpoint tersebut secara asinkron lewat HTTP (`http` dan `pbp_django_auth`), dengan alamat dasar yang diatur di `lib/config/api_config.dart`.
 4. Respons JSON diubah menjadi objek Dart (model) di `lib/features/<modul>/models/`, lalu ditampilkan di halaman Flutter.
 5. Untuk aksi tambah, ubah, dan hapus data, Flutter mengirim request ke endpoint yang sesuai. Perubahan langsung tersimpan di database Django, sehingga data di aplikasi mobile dan situs web selalu sama.
-6. Endpoint yang butuh login (misalnya tambah barang, transaksi, profil pribadi, riwayat pencarian, dan chat) memakai autentikasi sesi Django lewat `pbp_django_auth`.
+6. Endpoint yang butuh login (misalnya tambah barang, transaksi, profil pribadi, riwayat pencarian, dan chat) memakai header Authorization dari TokenStore.authHeaders. Login dan registrasi melalui AuthService.
 
 ## Konvensi API (untuk semua modul)
 
 - **Format respons JSON seragam:** `{"status": true/false, "message": "...", ...}`. Kalau validasi gagal, tambahkan `"errors": {"field": ["pesan"]}` dengan status HTTP 400.
-- **Autentikasi:** session cookie Django. CSRF dinonaktifkan khusus untuk jalur API (`CsrfExemptSessionAuthentication`) karena klien adalah aplikasi mobile, jadi Flutter tidak perlu mengirim CSRF token.
+- **Autentikasi:** token DRF melalui header Authorization: Token <token> dari TokenStore.authHeaders. Login dan registrasi memakai AuthService.
 - **Default endpoint privat:** semua view DRF butuh login. Endpoint yang harus bisa diakses tanpa login (misalnya daftar barang) wajib diberi `@permission_classes([AllowAny])`.
 - **Data privat:** jangan kirim alamat detail dan data pembayaran di endpoint publik.
 - **Prefix:** tiap modul memakai `/api/<nama-modul>/`.
@@ -154,11 +154,31 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 | Method | Endpoint | Auth | Keterangan |
 |--------|----------|------|------------|
 | `GET` | `/api/chat/conversations/` | Ya | Daftar percakapan (inbox) pengguna |
-| `POST` | `/api/chat/start/<uuid:item_id>/` | Ya | Mulai atau buka percakapan terkait barang tertentu |
+| `POST` | `/api/chat/start/<uuid:item_id>/` | Ya | Buka chat pengguna yang sama dan siapkan kartu konteks barang |
+| `POST` | `/api/chat/start/user/<int:user_id>/` | Ya | Buka percakapan gabungan dengan pengguna dari profil publik |
 | `GET` | `/api/chat/conversations/<int:id>/messages/` | Ya | Ambil daftar pesan dalam percakapan |
 | `POST` | `/api/chat/conversations/<int:id>/messages/` | Ya | Kirim pesan baru |
 | `PUT` / `PATCH` | `/api/chat/messages/<int:id>/` | Ya | Edit pesan milik sendiri |
-| `DELETE` | `/api/chat/messages/<int:id>/` | Ya | Hapus pesan milik sendiri |
+| `DELETE` | `/api/chat/messages/<int:id>/` | Ya | Hapus pesan sendiri untuk semua peserta |
+| `POST` | `/api/chat/messages/<int:id>/hide/` | Ya | Hapus pesan sendiri dari riwayat pengguna saat ini saja |
+
+Semua request chat memakai header Authorization dari TokenStore.authHeaders.
+Login dan registrasi tetap melalui AuthService/AuthScreen. Respons 401 menghapus
+token yang kedaluwarsa, menghentikan polling, menyinkronkan AuthProvider.checkSession(),
+dan membuka AuthScreen. Pembatalan login tetap menyediakan opsi Masuk lagi.
+Respons chat memakai status dan message dengan payload tingkat atas conversations,
+conversation/conversation_id, messages, chat_message, atau message_id sesuai
+endpoint. Payload ini tidak dibungkus dalam field data.
+
+Untuk uji chat lokal, jalankan Django dengan API chat di port 8000.
+Jalankan Flutter Web dengan flag LOCAL=true, lalu masuk dengan akun Django lokal.
+Chat dari profil dan detail barang memakai satu riwayat per orang. Saat masuk
+dari barang, kartu barang disiapkan untuk dikirim bersama pesan pertama.
+POST pesan dapat menyertakan item_id. Respons pesan memuat context_item dan edited_at.
+Filter All/Unread dan badge navigasi menghitung jumlah orang dengan pesan belum dibaca.
+Menu pesan sendiri menyediakan Edit dan Hapus. Pilihan Hapus membuka pilihan
+Hapus untuk saya atau Hapus untuk semua, diikuti konfirmasi. Pesan orang lain
+tidak memiliki menu perubahan. Teks pesan rata kiri. Footer di kanan berurutan edited, jam, dan menu pesan. Ikon toko membuka profil publik pemilik, seperti tombol Lihat Profil.
 
 > **Catatan:** Endpoint autentikasi sudah di-deploy dan dapat diakses dari luar jaringan. Endpoint modul lain dapat disesuaikan sebelum pengumpulan akhir; tanda ✅/🚧 di tabel menunjukkan statusnya.
 
@@ -213,7 +233,12 @@ Atur alamat server di `lib/config/api_config.dart`. Untuk emulator Android yang 
 ## Keterbatasan yang Diketahui
 
 - CSRF dinonaktifkan di jalur API, dan CORS hanya mengizinkan origin `localhost` untuk keperluan development (Flutter Web di Chrome).
-- Autentikasi mendukung session cookie (`CookieRequest`) serta API token untuk modul tertentu.
+  
+
+## Keterbatasan yang Diketahui
+
+- CSRF dinonaktifkan di jalur API, dan CORS hanya mengizinkan origin `localhost` untuk keperluan development (Flutter Web di Chrome).
+- Login diperlukan untuk mengakses endpoint privat melalui token DRF. Autentikasi menggunakan header `Authorization: Token <token>` melalui `TokenStore.authHeaders`. Beberapa modul lama masih mendukung session cookie (`CookieRequest`) sesuai implementasinya.
 
 ## Tangkapan Layar & Demo Modul
 
@@ -247,3 +272,4 @@ Atur alamat server di `lib/config/api_config.dart`. Untuk emulator Android yang 
 | 4 | `SearchService` awal memakai `CookieRequest` langsung (kurang stabil untuk status HTTP `401`/`400`/`502`, respons `204` pada `DELETE`, dan perlu diselaraskan ke autentikasi token tim). | Evaluasi pola `ProfileService` tim + review Khanyfatul (`pinjemaja-mobile#15`) & update migrasi token. | Memindahkan `SearchService` ke `TokenStore.authHeaders` (`Authorization: Token <token>`), meneruskan status HTTP asli, mengizinkan respons `204`/body kosong pada `DELETE`, serta menangani `401` dengan membersihkan sesi dan mengarahkan ke login tanpa *retry* otomatis. |
 | 5 | Tinggi kartu grid tetap (`mainAxisExtent: 236`) dan `Row` header `Barang Ditemukan` berisiko *overflow* pada layar kecil (`320px`) dengan font sistem besar (`1.3x`–`1.5x`). | Peer review Khanyfatul pada `pinjemaja-mobile#15` & pembuktian langsung lewat widget test `TextScaler.linear(1.3)`. | Menghitung `mainAxisExtent` dan tinggi chip kategori secara dinamis memakai `MediaQuery.textScalerOf(context)`, membungkus judul header dengan `Expanded`, serta menambah widget test `320px` + `1.3x` dengan `expect(tester.takeException(), isNull)`. |
 | 6 | Environment lokal sempat gagal memuat foto karena storage default memakai Cloudinary tanpa kredensial `.env`. | Uji coba lokal langsung (`runserver` + Flutter). | Menambahkan fallback ke `MEDIA_URL` lokal pada `SearchItemSerializer.get_image_url()` tanpa mengubah konfigurasi produksi PWS. |
+  
