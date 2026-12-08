@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:provider/provider.dart';
+import 'package:pinjem_aja_mobile/core/utils/layout.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
 import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/chat/screens/chat_thread_screen.dart';
@@ -103,7 +103,10 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.symmetric(
+            horizontal: sidePadding(context),
+            vertical: 16,
+          ),
           children: [
             if (_refreshError != null) ...[
               _RefreshBanner(message: _refreshError!, onRetry: _load),
@@ -269,7 +272,14 @@ class _ItemsSectionState extends State<_ItemsSection> {
   @override
   void initState() {
     super.initState();
-    _service = ItemService(context.read<CookieRequest>());
+    final tokens = context.read<TokenStore>();
+    _service = ItemService(
+      null,
+      tokenProvider: () async {
+        await tokens.ensureLoaded();
+        return tokens.authHeaders['Authorization'];
+      },
+    );
     _load();
   }
 
