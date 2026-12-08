@@ -56,8 +56,16 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     );
     _descriptionController =
         TextEditingController(text: item?.description ?? '');
-    _category = item?.category ?? itemCategories.first.code;
-    _condition = item?.condition ?? 'baik';
+    final itemCategory = item?.category;
+    _category = itemCategory != null &&
+            itemCategories.any((c) => c.code == itemCategory)
+        ? itemCategory
+        : itemCategories.first.code;
+    final itemCondition = item?.condition;
+    _condition = itemCondition != null &&
+            itemConditions.any((c) => c.code == itemCondition)
+        ? itemCondition
+        : 'baik';
     _existingImages = List<ItemImageModel>.from(item?.images ?? const []);
     _service = resolveItemService(context, widget.service);
   }

@@ -117,7 +117,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     );
     if (!mounted) return;
     if (unauthorized) {
-      final loggedIn = await openItemAuthScreen(context);
+      final loggedIn = await openItemAuthScreen(
+        context,
+        notice: 'Sesi berakhir. Silakan masuk lagi.',
+      );
       if (loggedIn && mounted) await _load();
       return;
     }
