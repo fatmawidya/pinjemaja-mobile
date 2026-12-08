@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pinjem_aja_mobile/features/item/services/item_auth_helper.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/main.dart';
 
@@ -7,6 +8,7 @@ Future<bool> confirmAndDeleteItem({
   required ItemService service,
   required String itemId,
   required String itemName,
+  VoidCallback? onUnauthorized,
 }) async {
   final confirmed = await showDialog<bool>(
     context: context,
@@ -124,6 +126,15 @@ Future<bool> confirmAndDeleteItem({
     return true;
   } on ItemApiException catch (e) {
     if (!context.mounted) return false;
+    if (e.statusCode == 401) {
+      await handleItemUnauthorized(
+        context,
+        message: e.message,
+        openLogin: onUnauthorized == null,
+      );
+      onUnauthorized?.call();
+      return false;
+    }
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(

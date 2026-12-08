@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
+import 'package:pinjem_aja_mobile/features/item/services/item_auth_helper.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_dialogs.dart';
-import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
 import 'package:pinjem_aja_mobile/main.dart';
-import 'package:provider/provider.dart';
+import 'package:pinjem_aja_mobile/menu.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
 
@@ -30,16 +29,12 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
   @override
   void initState() {
     super.initState();
-    _service = widget.service ?? ItemService(_tryReadCookieRequest());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-  }
-
-  CookieRequest? _tryReadCookieRequest() {
-    try {
-      return Provider.of<CookieRequest>(context, listen: false);
-    } catch (_) {
-      return null;
-    }
+    _service = resolveItemService(context, widget.service);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ensureItemAuthChecked(context);
+      _load();
+    });
   }
 
   Future<void> _load() async {
@@ -57,6 +52,10 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
       });
     } on ItemApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 401) {
+        await clearItemAuthSession(context);
+        if (!mounted) return;
+      }
       setState(() {
         _loading = false;
         _needsLogin = e.statusCode == 401;
@@ -88,6 +87,15 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
       }
     } on ItemApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 401) {
+        await handleItemUnauthorized(context, message: e.message, openLogin: false);
+        if (!mounted) return;
+        setState(() {
+          _needsLogin = true;
+          _error = e.message;
+        });
+        return;
+      }
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -102,6 +110,13 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
       service: _service,
       itemId: item.id,
       itemName: item.name,
+      onUnauthorized: () {
+        if (!mounted) return;
+        setState(() {
+          _needsLogin = true;
+          _error = 'Sesi berakhir. Silakan masuk lagi.';
+        });
+      },
     );
     if (deleted && mounted) {
       await _load();
@@ -113,6 +128,7 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Etalase Barang')),
       body: _buildBody(),
+      bottomNavigationBar: const AppBottomNavBar(selectedIndex: 4),
     );
   }
 
@@ -134,13 +150,19 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 15, color: AppColors.text),
               ),
+              if (_error != null && _error!.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                ),
+              ],
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const AuthScreen()),
-                  );
-                  if (mounted) _load();
+                  final loggedIn = await openItemAuthScreen(context);
+                  if (loggedIn && mounted) _load();
                 },
                 child: const Text('Masuk / Daftar'),
               ),
@@ -220,7 +242,7 @@ class _MyItemsScreenState extends State<MyItemsScreen> {
                   style: const TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.text,
+                    color: AppColors.primary,
                   ),
                 ),
                 ElevatedButton.icon(

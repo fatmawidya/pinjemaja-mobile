@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
@@ -12,6 +14,12 @@ import 'package:pinjem_aja_mobile/features/item/screens/item_home_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
+import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
+import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
+import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
+import 'package:pinjem_aja_mobile/features/profile/services/profile_cache.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> _sampleSummaryJson({
   String id = '012731fa-3acf-4dfe-a98d-f6b051a700b7',
@@ -78,6 +86,20 @@ final _tinyPng = Uint8List.fromList(const [
   0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
   0x42, 0x60, 0x82,
 ]);
+
+class _StubAuthService extends AuthService {
+  _StubAuthService(this._user) : super(CookieRequest(), TokenStore());
+
+  final Map<String, dynamic>? _user;
+
+  @override
+  Future<Map<String, dynamic>?> status() async => _user;
+}
+
+class _NoopProfileCache extends ProfileCache {
+  @override
+  Future<void> clearAll() async {}
+}
 
 void main() {
   group('Item models & formatting', () {
@@ -300,6 +322,36 @@ void main() {
       expect(capturedAuth, 'Token abc123token');
       expect(capturedCookie, isNull);
     });
+
+    test('ItemService memuat dan mengirim token dari TokenStore', () async {
+      SharedPreferences.setMockInitialValues({'api_token': 'stored-token-123'});
+      String? capturedAuth;
+      String? capturedCookie;
+      final client = MockClient((request) async {
+        capturedAuth = request.headers['Authorization'];
+        capturedCookie = request.headers['Cookie'] ?? request.headers['cookie'];
+        return http.Response(
+          jsonEncode({
+            'status': true,
+            'count': 1,
+            'items': [_sampleSummaryJson()],
+          }),
+          200,
+        );
+      });
+
+      final tokens = TokenStore();
+      final service = ItemService(
+        tokens,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+      final items = await service.fetchMyItems();
+
+      expect(items.length, 1);
+      expect(capturedAuth, 'Token stored-token-123');
+      expect(capturedCookie, isNull);
+    });
   });
 
   group('Item screens widget tests', () {
@@ -410,6 +462,10 @@ void main() {
       expect(find.text('Kamera Fujifilm'), findsOneWidget);
       expect(find.text('Edit'), findsOneWidget);
       expect(find.text('Hapus'), findsOneWidget);
+      final myItemsNavBar = tester.widget<NavigationBar>(
+        find.byType(NavigationBar),
+      );
+      expect(myItemsNavBar.selectedIndex, 4);
     });
 
     testWidgets('ItemFormScreen validasi harga/foto dan dialog payment_info_required', (tester) async {
@@ -466,6 +522,11 @@ void main() {
         find.byKey(const Key('item_description_field')),
         'Tenda 4 orang',
       );
+      await tester.ensureVisible(find.byKey(const Key('item_category_field')));
+      await tester.tap(find.byKey(const Key('item_category_field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camping').last);
+      await tester.pumpAndSettle();
       await tester.dragUntilVisible(
         find.widgetWithText(ElevatedButton, 'Simpan Barang'),
         find.byType(SingleChildScrollView),
@@ -515,6 +576,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('KATEGORI'), findsOneWidget);
+      expect(find.text('PLATFORM BERBAGI BARANG BERBASIS KOMUNITAS'), findsOneWidget);
+      expect(find.text('⛺'), findsOneWidget);
+      expect(find.text('Olahraga'), findsOneWidget);
+      expect(find.byType(Image), findsAtLeastNWidgets(1));
       expect(find.text('REKOMENDASI BARANG'), findsOneWidget);
       expect(find.text('Cara Pinjam di PinjemAja'), findsOneWidget);
       expect(find.text('Kamera Fujifilm'), findsOneWidget);
@@ -526,6 +591,8 @@ void main() {
 
       expect(find.byType(ItemListScreen), findsOneWidget);
       expect(find.text('Semua Barang'), findsOneWidget);
+      final listNavBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(listNavBar.selectedIndex, 0);
     });
 
     testWidgets('Dialog hapus barang menampilkan konfirmasi sesuai desain', (tester) async {
@@ -560,6 +627,8 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: MyItemsScreen(service: service)));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Hapus'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Hapus'));
       await tester.pumpAndSettle();
 
@@ -571,6 +640,211 @@ void main() {
 
       expect(deleted, isTrue);
       expect(find.text('Kamu belum punya barang.'), findsOneWidget);
+    });
+
+    testWidgets('ItemDetailScreen memeriksa sesi AuthProvider dan memperbarui tombol bawah', (tester) async {
+      final client = MockClient((request) async {
+        if (request.url.path == '/api/items/item-1/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'message': 'OK',
+              'item': _sampleDetailJson(id: 'item-1', isOwner: false),
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+      final authProvider = AuthProvider(
+        _StubAuthService({'id': 99, 'username': 'della'}),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<TokenStore>(create: (_) => TokenStore()),
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ],
+          child: MaterialApp(
+            home: ItemDetailScreen(itemId: 'item-1', service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(authProvider.isLoggedIn, isTrue);
+      expect(find.text('Ajukan Pinjaman'), findsOneWidget);
+      expect(find.text('Chat Pemilik'), findsOneWidget);
+    });
+
+    testWidgets('ItemDetailScreen saat 401 membersihkan token dan mengarahkan ke login tanpa retry', (tester) async {
+      SharedPreferences.setMockInitialValues({'api_token': 'expired-token'});
+      var callCount = 0;
+      final client = MockClient((request) async {
+        if (request.url.path == '/api/items/item-1/') {
+          callCount++;
+          return http.Response(
+            jsonEncode({'detail': 'Invalid token.'}),
+            401,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final tokens = TokenStore();
+      await tokens.ensureLoaded();
+      final service = ItemService(
+        tokens,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+      final authProvider = AuthProvider(
+        _StubAuthService({'id': 99, 'username': 'della'}),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<TokenStore>.value(value: tokens),
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ],
+          child: MaterialApp(
+            home: ItemDetailScreen(itemId: 'item-1', service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(callCount, 1);
+      expect(tokens.hasToken, isFalse);
+      expect(find.text('Sesi berakhir. Silakan masuk lagi.'), findsOneWidget);
+      expect(find.text('Masuk / Daftar'), findsOneWidget);
+      expect(find.text('Coba Lagi'), findsNothing);
+    });
+
+    testWidgets('ItemFormScreen saat 401 membersihkan token, menampilkan pesan sesi habis, dan membuka AuthScreen', (tester) async {
+      SharedPreferences.setMockInitialValues({'api_token': 'expired-token'});
+      var callCount = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/api/items/') {
+          callCount++;
+          return http.Response(
+            jsonEncode({'detail': 'Invalid token.'}),
+            401,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final tokens = TokenStore();
+      await tokens.ensureLoaded();
+      final service = ItemService(
+        tokens,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+      final authProvider = AuthProvider(
+        _StubAuthService(null),
+        cache: _NoopProfileCache(),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<TokenStore>.value(value: tokens),
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ],
+          child: MaterialApp(
+            home: ItemFormScreen(
+              service: service,
+              onPickImages: () async => [
+                ItemImageUpload(
+                  bytes: _tinyPng,
+                  filename: 'sample.png',
+                  mimeType: 'image/png',
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('+ Upload Foto Barang'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('item_name_field')),
+        'Tenda Baru',
+      );
+      await tester.enterText(
+        find.byKey(const Key('item_price_field')),
+        '75000',
+      );
+      await tester.enterText(
+        find.byKey(const Key('item_description_field')),
+        'Tenda 4 orang',
+      );
+      await tester.ensureVisible(find.byKey(const Key('item_category_field')));
+      await tester.tap(find.byKey(const Key('item_category_field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camping').last);
+      await tester.pumpAndSettle();
+      await tester.dragUntilVisible(
+        find.widgetWithText(ElevatedButton, 'Simpan Barang'),
+        find.byType(SingleChildScrollView),
+        const Offset(0, -150),
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan Barang'));
+      await tester.pumpAndSettle();
+
+      expect(callCount, 1);
+      expect(tokens.hasToken, isFalse);
+      expect(find.text('Sesi berakhir. Silakan masuk lagi.'), findsOneWidget);
+      expect(find.byType(AuthScreen), findsOneWidget);
+    });
+
+    testWidgets('ItemFormScreen mewajibkan foto, nama, kategori, harga, dan deskripsi', (tester) async {
+      var callCount = 0;
+      final client = MockClient((request) async {
+        callCount++;
+        return http.Response('{}', 404);
+      });
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: ItemFormScreen(service: service)),
+      );
+
+      // Kirim form kosong: semua field wajib harus menampilkan pesan error
+      // dan tidak ada request yang terkirim ke server.
+      await tester.dragUntilVisible(
+        find.widgetWithText(ElevatedButton, 'Simpan Barang'),
+        find.byType(SingleChildScrollView),
+        const Offset(0, -150),
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan Barang'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Foto barang wajib diunggah (minimal 1 foto).'),
+        findsOneWidget,
+      );
+      expect(find.text('Nama barang wajib diisi.'), findsOneWidget);
+      expect(find.text('Kategori wajib dipilih.'), findsOneWidget);
+      expect(find.text('Harga wajib diisi.'), findsOneWidget);
+      expect(find.text('Deskripsi wajib diisi.'), findsOneWidget);
+      expect(callCount, 0);
     });
   });
 }

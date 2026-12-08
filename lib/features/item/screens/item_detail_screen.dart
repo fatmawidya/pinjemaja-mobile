@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/chat/screens/chat_thread_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/services/item_auth_helper.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_dialogs.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
-import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/public_profile_screen.dart';
-import 'package:pinjem_aja_mobile/main.dart';
-import 'package:provider/provider.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_form_screen.dart';
+import 'package:pinjem_aja_mobile/main.dart';
+
 
 class ItemDetailScreen extends StatefulWidget {
   const ItemDetailScreen({
@@ -34,6 +34,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
 
   ItemDetail? _item;
   bool _loading = true;
+  bool _needsLogin = false;
   String? _error;
   int _currentPage = 0;
   bool _mutated = false;
@@ -41,8 +42,12 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _service = widget.service ?? ItemService(_tryReadCookieRequest());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _service = resolveItemService(context, widget.service);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ensureItemAuthChecked(context);
+      _load();
+    });
   }
 
   @override
@@ -51,17 +56,14 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     super.dispose();
   }
 
-  CookieRequest? _tryReadCookieRequest() {
-    try {
-      return Provider.of<CookieRequest>(context, listen: false);
-    } catch (_) {
-      return null;
-    }
-  }
+  bool _isLoggedIn() =>
+      tryReadItemDependency<AuthProvider>(context, listen: true)?.isLoggedIn ??
+      false;
 
   Future<void> _load() async {
     setState(() {
       _loading = true;
+      _needsLogin = false;
       _error = null;
     });
     try {
@@ -74,7 +76,12 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       });
     } on ItemApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 401) {
+        await clearItemAuthSession(context);
+        if (!mounted) return;
+      }
       setState(() {
+        _needsLogin = e.statusCode == 401;
         _error = e.message;
         _loading = false;
       });
@@ -100,20 +107,31 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 
   Future<void> _deleteItem(ItemDetail item) async {
+    var unauthorized = false;
     final deleted = await confirmAndDeleteItem(
       context: context,
       service: _service,
       itemId: item.id,
       itemName: item.name,
+      onUnauthorized: () => unauthorized = true,
     );
-    if (deleted && mounted) {
+    if (!mounted) return;
+    if (unauthorized) {
+      final loggedIn = await openItemAuthScreen(
+        context,
+        notice: 'Sesi berakhir. Silakan masuk lagi.',
+      );
+      if (loggedIn && mounted) await _load();
+      return;
+    }
+    if (deleted) {
       Navigator.of(context).pop(true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final loggedIn = context.watch<AuthProvider?>()?.isLoggedIn ?? false;
+    final loggedIn = _isLoggedIn();
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -142,7 +160,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline, size: 48, color: AppColors.danger),
+              Icon(
+                _needsLogin ? Icons.lock_outline : Icons.error_outline,
+                size: 48,
+                color: _needsLogin ? AppColors.secondary : AppColors.danger,
+              ),
               const SizedBox(height: 12),
               Text(
                 _error!,
@@ -150,10 +172,19 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 style: const TextStyle(color: AppColors.text),
               ),
               const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _load,
-                child: const Text('Coba Lagi'),
-              ),
+              if (_needsLogin)
+                ElevatedButton(
+                  onPressed: () async {
+                    final loggedIn = await openItemAuthScreen(context);
+                    if (loggedIn && mounted) _load();
+                  },
+                  child: const Text('Masuk / Daftar'),
+                )
+              else
+                ElevatedButton(
+                  onPressed: _load,
+                  child: const Text('Coba Lagi'),
+                ),
             ],
           ),
         ),
@@ -369,7 +400,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: () {
-          if (widget.service == null || _tryReadCookieRequest() != null) {
+          if (widget.service == null ||
+              tryReadItemDependency<TokenStore>(context) != null) {
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => PublicProfileScreen(userId: owner.id),
@@ -500,102 +532,98 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   ),
                 ],
               )
-            : Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () =>
-                          ChatThreadScreen.openForItem(context, item.id),
-                      icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                      label: const Text('Chat Pemilik'),
-                      style: OutlinedButton.styleFrom(
+            : loggedIn
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => ChatThreadScreen.openForItem(
+                            context,
+                            item.id,
+                          ),
+                          icon: const Icon(
+                            Icons.chat_bubble_outline,
+                            size: 18,
+                          ),
+                          label: const Text('Chat Pemilik'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            side: const BorderSide(color: AppColors.primary),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: item.isAvailable
+                              ? () async {
+                                  final created = await Navigator.push<bool>(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => TransactionFormScreen(
+                                        itemId: item.id,
+                                        itemNama: item.name,
+                                        itemHarga: item.price.toString(),
+                                        itemImageUrl: item.images.isNotEmpty ? item.images.first.url : null,
+                                      ),
+                                    ),
+                                  );
+
+                                                                    if (created == true && mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Permintaan peminjaman berhasil diajukan.'),
+                                      ),
+                                    );
+                                    _load();
+                                  }
+                                }
+                              : null,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.accent,
+                            foregroundColor: AppColors.primary,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: Text(
+                            item.isAvailable
+                                ? 'Ajukan Pinjaman'
+                                : 'Tidak Tersedia',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        final loggedIn = await openItemAuthScreen(context);
+                        if (loggedIn && mounted) _load();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.accent,
                         foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.primary),
+                        elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
+                      child: const Text(
+                        'Masuk untuk Meminjam',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: loggedIn
-                        ? ElevatedButton(
-                            onPressed: item.isAvailable
-                                ? () async {
-                                    final created = await Navigator.push<bool>(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => TransactionFormScreen(
-                                          itemId: item.id,
-                                          itemNama: item.name,
-                                          itemHarga: item.price.toString(), // Pastikan tipe data sesuai
-                                          itemImageUrl: item.images.isNotEmpty
-                                              ? item.images.first.url
-                                              : null,
-                                        ),
-                                      ),
-                                    );
-
-                                    // Jika berhasil dibuat, refresh halaman detail
-                                    if (created == true && mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                'Permintaan peminjaman berhasil diajukan.',
-                                              ),
-                                            ),
-                                          );
-                                      _load();
-                                    }
-                                  }
-                                : null,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.accent,
-                              foregroundColor: AppColors.primary,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(vertical: 13),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: Text(
-                              item.isAvailable
-                                  ? 'Ajukan Pinjaman'
-                                  : 'Tidak Tersedia',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          )
-                        : ElevatedButton(
-                            onPressed: () async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const AuthScreen(),
-                                ),
-                              );
-                              if (mounted) _load();
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.accent,
-                              foregroundColor: AppColors.primary,
-                              elevation: 0,
-                              padding: const EdgeInsets.symmetric(vertical: 13),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: const Text(
-                              'Masuk untuk Meminjam',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                  ),
-                ],
-              ),
       ),
     );
   }
