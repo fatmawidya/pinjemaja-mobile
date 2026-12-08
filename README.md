@@ -113,13 +113,21 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 | `DELETE` | `/api/items/<uuid:id>/images/<int:image_id>/` | Ya | Hapus satu foto dari barang milik sendiri |
 
 ### 3. Pencarian & Filter (`search` — Joceline)
-| Method | Endpoint | Auth | Keterangan |
-|--------|----------|------|------------|
-| `GET` | `/api/search/` | Opsional | Pencarian & filter barang (`?q=`, `category`, `location`, `condition`, `min_price`, `max_price`, `sort`, `nearby`) |
-| `GET` | `/api/search/locations/` | Tidak | Daftar lokasi kota unik dari barang yang tersedia |
-| `GET` | `/api/search/history/` | Opsional | Ambil 5 riwayat pencarian terakhir pengguna |
-| `DELETE` | `/api/search/history/<int:id>/` | Opsional | Hapus satu riwayat pencarian |
-| `DELETE` | `/api/search/history/clear/` | Opsional | Hapus seluruh riwayat pencarian pengguna |
+| Method | Endpoint | Auth | Status | Keterangan |
+|--------|----------|------|--------|------------|
+| `GET` | `/api/search/` | Opsional | Aktif | Pencarian & filter barang (`q`, `category`, `location`, `condition`, `min_price`, `max_price`, `sort`, `nearby=1`). Validasi harga memakai `Decimal` + `is_finite()`. Mengembalikan `items`, `count`, `user_city`, dan 5 riwayat terakhir (`[]` untuk tamu). |
+| `GET` | `/api/search/locations/` | Opsional | Aktif | Daftar lokasi kota unik (sudah dinormalisasi agar tidak duplikat seperti `Kota Depok` vs `Depok`), pilihan kategori, kondisi, dan `user_city`. |
+| `GET` | `/api/search/history/` | Opsional | Aktif | Ambil maksimal 5 riwayat pencarian terakhir user login (`[]` bila belum login). |
+| `DELETE` | `/api/search/history/<int:id>/` | Ya | Aktif | Hapus satu riwayat pencarian milik user login (`401` bila belum login, `404` bila milik user lain). |
+| `DELETE` | `/api/search/history/clear/` | Ya | Aktif | Hapus seluruh riwayat pencarian milik user login (`401` bila belum login). |
+
+> **Catatan format respons modul `search`:**
+> - `GET /api/search/`: mengembalikan `{"status": true, "message": "...", "count": <int>, "user_city": "<kota>|null", "filters": {...}, "items": [...], "history": [...]}` (memakai key `items` dan `history`, bukan `data`).
+> - `GET /api/search/locations/`: mengembalikan `{"status": true, "message": "...", "locations": [...], "user_city": "<kota>|null", "categories": [...], "conditions": [...]}`.
+> - `GET /api/search/history/` & `DELETE /api/search/history/<int:id>/`: mengembalikan `{"status": true, "message": "...", "history": [...]}`.
+> - `DELETE /api/search/history/clear/`: mengembalikan `{"status": true, "message": "...", "deleted_count": <int>, "history": []}`.
+> - Respons error: `{"status": false, "message": "...", "errors": {...}}` (`errors` muncul pada validasi parameter harga `400`).
+> - Autentikasi memakai header `Authorization: Token <token>` lewat `TokenStore.authHeaders`; jika menerima `401`, sesi dibersihkan dan pengguna diarahkan ke halaman login tanpa *retry* otomatis.
 
 ### 4. Transaksi Pinjam & Barter (`transaction` — Nafeeza)
 | Method | Endpoint | Auth | Keterangan |
@@ -196,4 +204,37 @@ Atur alamat server di `lib/config/api_config.dart`. Untuk emulator Android yang 
 ## Keterbatasan yang Diketahui
 
 - CSRF dinonaktifkan di jalur API, dan CORS hanya mengizinkan origin `localhost` untuk keperluan development (Flutter Web di Chrome).
-- Autentikasi memakai session cookie, bukan token.
+- Autentikasi mendukung session cookie (`CookieRequest`) serta API token untuk modul tertentu.
+
+## Tangkapan Layar & Demo Modul
+
+### Modul Pencarian & Filter (`search` — Joceline Nadine Immanuella)
+
+**Ringkasan fitur:**
+- Pencarian kata kunci real-time (*debounce* 400ms) pada nama dan deskripsi barang dari database produksi PWS.
+- Filter cepat multi-kategori (chip horizontal) dan *bottom sheet* **Filter Barang** (urutkan, multi-kategori, lokasi kota + **Kota Terdekat** berbasis profil user login, kota kustom, kondisi barang, serta rentang harga dengan validasi client & server).
+- Riwayat pencarian (CRUD) khusus user login (tersimpan otomatis maks. 255 karakter, tampil 5 terakhir, hapus satuan & hapus semua via `DELETE`).
+- Terintegrasi dengan modul **Item** (`ItemDetailScreen` saat kartu ditekan + auto-refresh) dan **Profile/Auth** (`AuthProvider`, `TokenStore` dengan header `Authorization: Token <token>`, serta penanganan sesi `401` ke halaman login), dengan tinggi kartu yang menyesuaikan font sistem (`MediaQuery.textScalerOf(context)`).
+
+| Halaman Cari Barang (Live PWS) | Bottom Sheet Filter Barang | Hasil Filter Aktif | Demo Alur Pencarian & Filter (GIF) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/search/01_search_home.png" width="190" alt="Halaman Cari Barang live PWS" /> | <img src="docs/search/02_filter_sheet.png" width="190" alt="Bottom Sheet Filter Barang" /> | <img src="docs/search/03_filtered_results.png" width="190" alt="Hasil filter aktif Bandung dan Termurah" /> | <img src="docs/search/search_demo.gif" width="190" alt="GIF demo alur modul Pencarian & Filter" /> |
+
+## Pengungkapan Penggunaan AI (AI Disclosure)
+
+### Modul Pencarian & Filter (`search` — Joceline)
+
+- **Alat yang digunakan:** Asisten AI (Gemini / Antigravity) untuk bantuan perancangan awal endpoint DRF, implementasi widget Flutter, dan penulisan unit/widget test; serta **GitHub Copilot Code Review** pada Pull Request (`PinjemAja#59`).
+- **Tujuan penggunaan:** Mempercepat pembuatan boilerplate serializer DRF, struktur widget (`SearchScreen`, `SearchFilterSheet`, `SearchItemCard`), dan skenario test otomatis sesuai konvensi tim.
+- **Strategi prompt:** Membatasi ruang lingkup ke folder modul `search` agar tidak bentrok dengan modul anggota lain, mengacu pada konvensi respons JSON tim (`{"status", "message", "errors"}`) serta desain Figma mobile, dan selalu memverifikasi perubahan melalui unit/widget test serta *code review*.
+
+#### Keterbatasan AI & Perbaikan Manual / Hasil Code Review
+
+| No | Masalah pada Kode Awal / Saran AI | Cara Terdeteksi | Perbaikan yang Dilakukan |
+|----|-----------------------------------|------------------|--------------------------|
+| 1 | Riwayat pencarian anonim (`user=None`) dipakai bersama dan endpoint hapus/clear memakai `AllowAny`, sehingga klien anonim dapat menghapus riwayat klien lain. | Peer review dari Khanyfatul pada `PinjemAja#59`. | Membatasi riwayat pencarian hanya untuk user login (`IsAuthenticated` pada endpoint `DELETE`, `_get_recent_history` mengembalikan `[]` untuk tamu, dan `save_search_history` hanya dipanggil saat `request.user.is_authenticated`). |
+| 2 | Validasi harga awal memakai `float()` yang meloloskan `"nan"`/`"inf"` (berisiko HTTP 500) dan menyimpan riwayat sebelum validasi selesai. | Peer review dari Khanyfatul pada `PinjemAja#59`. | Mengganti validasi ke `Decimal` + `is_finite()` + batas maksimum, menambah `.order_by('-created_at', '-pk')` eksplisit, memindah `save_search_history` setelah validasi harga, dan menormalisasi prefix `Kota`/`Kabupaten` agar daftar kota tidak duplikat. |
+| 3 | Kata kunci tanpa batas panjang berisiko memicu `DataError` pada `SearchHistory.keyword` (`max_length=255`) di PostgreSQL, dan endpoint hapus masih menerima `POST` tanpa CSRF. | **GitHub Copilot Code Review** pada `PinjemAja#59`. | Membatasi panjang keyword riwayat maksimal 255 karakter (`query[:255]`), mengunci endpoint hapus/clear ke `@api_view(['DELETE'])` saja, dan menambah unit test (`20/20` lulus). |
+| 4 | `SearchService` awal memakai `CookieRequest` langsung (kurang stabil untuk status HTTP `401`/`400`/`502`, respons `204` pada `DELETE`, dan perlu diselaraskan ke autentikasi token tim). | Evaluasi pola `ProfileService` tim + review Khanyfatul (`pinjemaja-mobile#15`) & update migrasi token. | Memindahkan `SearchService` ke `TokenStore.authHeaders` (`Authorization: Token <token>`), meneruskan status HTTP asli, mengizinkan respons `204`/body kosong pada `DELETE`, serta menangani `401` dengan membersihkan sesi dan mengarahkan ke login tanpa *retry* otomatis. |
+| 5 | Tinggi kartu grid tetap (`mainAxisExtent: 236`) dan `Row` header `Barang Ditemukan` berisiko *overflow* pada layar kecil (`320px`) dengan font sistem besar (`1.3x`–`1.5x`). | Peer review Khanyfatul pada `pinjemaja-mobile#15` & pembuktian langsung lewat widget test `TextScaler.linear(1.3)`. | Menghitung `mainAxisExtent` dan tinggi chip kategori secara dinamis memakai `MediaQuery.textScalerOf(context)`, membungkus judul header dengan `Expanded`, serta menambah widget test `320px` + `1.3x` dengan `expect(tester.takeException(), isNull)`. |
+| 6 | Environment lokal sempat gagal memuat foto karena storage default memakai Cloudinary tanpa kredensial `.env`. | Uji coba lokal langsung (`runserver` + Flutter). | Menambahkan fallback ke `MEDIA_URL` lokal pada `SearchItemSerializer.get_image_url()` tanpa mengubah konfigurasi produksi PWS. |
