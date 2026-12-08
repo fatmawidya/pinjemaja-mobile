@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
-import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_auth_helper.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
@@ -101,14 +100,6 @@ class _ItemListScreenState extends State<ItemListScreen> {
     }
   }
 
-  void _openMyItems() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => MyItemsScreen(service: _service)),
-    ).then((_) {
-      if (mounted) _load();
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final appBarTitle = _isOwnerFiltered
@@ -118,21 +109,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
         : 'Rekomendasi Barang';
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(appBarTitle),
-        actions: _isOwnerFiltered
-            ? null
-            : [
-                IconButton(
-                  tooltip: 'Etalase Barang Saya',
-                  onPressed: _openMyItems,
-                  icon: const Icon(
-                    Icons.storefront_outlined,
-                    color: AppColors.white,
-                  ),
-                ),
-              ],
-      ),
+      appBar: AppBar(title: Text(appBarTitle)),
       body: Column(
         children: [
           if (!_isOwnerFiltered) _buildHeaderRow(),
