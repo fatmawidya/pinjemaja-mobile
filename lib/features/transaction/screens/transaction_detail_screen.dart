@@ -15,10 +15,12 @@ class TransactionDetailScreen extends StatefulWidget {
     super.key,
     required this.transaksiId,
     required this.isPeminjamView,
+    this.infoMessage,
   });
 
   final String transaksiId;
   final bool isPeminjamView;
+  final String? infoMessage;
 
   @override
   State<TransactionDetailScreen> createState() =>
@@ -152,6 +154,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (widget.infoMessage != null) ...[
+                  _buildInfoMessage(widget.infoMessage!),
+                  const SizedBox(height: 12),
+                ],
                 _buildHeader(t),
                 const SizedBox(height: 16),
                 _buildInfoTransaksi(t),
@@ -171,6 +177,32 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     );
   }
 
+  Widget _buildInfoMessage(String message) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.secondary.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.secondary),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.check_circle_outline, color: AppColors.secondary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: AppColors.text,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHeader(Transaction t) {
     return Row(
       children: [
@@ -182,7 +214,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                   width: 80,
                   height: 80,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => _placeholder(),
+                  errorBuilder: (_, _, _) => _placeholder(),
                 )
               : _placeholder(),
         ),
@@ -225,7 +257,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _row('$lawanLabel', lawan),
+            _row(lawanLabel, lawan),
             _row(
               'Tanggal',
               '${_fmt(t.tanggalMulai)} – ${_fmt(t.tanggalSelesai)}',
@@ -331,11 +363,14 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: Image.network(
-                  t.buktiPembayaranUrl!,
+                  context.read<ApiClient>().resolveMediaUrl(
+                    t.buktiPembayaranUrl!,
+                  ),
+                  headers: context.read<ApiClient>().imageHeaders,
                   height: 200,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) =>
-                      const Text('Gagal memuat gambar'),
+                  errorBuilder: (_, _, _) =>
+                      const Text('Gagal memuat gambar bukti pembayaran.'),
                 ),
               ),
             ],

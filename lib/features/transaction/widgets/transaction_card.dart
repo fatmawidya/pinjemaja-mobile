@@ -130,7 +130,6 @@ class TransactionCard extends StatelessWidget {
         actions.add(
           _button('Upload Bukti', 'upload', filled: true, accent: true),
         );
-        actions.add(_button('Batalkan', 'batal', filled: true, danger: true));
         actions.add(_button('Lihat Detail', 'detail'));
       } else if (status == 'ditolak') {
         actions.add(

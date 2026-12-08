@@ -9,6 +9,8 @@ import 'package:pinjem_aja_mobile/features/transaction/widgets/transaction_card.
 import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/upload_proof_screen.dart';
 import 'package:pinjem_aja_mobile/main.dart'; // AppColors
+import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
+import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
 
 class TransactionListScreen extends StatefulWidget {
   const TransactionListScreen({super.key, required this.isPeminjamView});
@@ -34,7 +36,26 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initialize());
+  }
+
+  Future<void> _initialize() async {
+    final auth = context.read<AuthProvider>();
+    if (auth.status == AuthStatus.unknown) {
+      await auth.checkSession();
+    }
+    if (!mounted || !auth.isLoggedIn) return;
+    setState(_load);
+  }
+
+  Future<void> _openLogin() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const AuthScreen()),
+    );
+    if (!mounted) return;
+    if (context.read<AuthProvider>().isLoggedIn) {
+      setState(_load);
+    }
   }
 
   void _load() {
@@ -56,36 +77,42 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
     });
   }
 
-  void _openDetail(Transaction t) async {
-    final changed = await Navigator.push<bool>(
+  Future<void> _openDetail(Transaction t, {String? message}) async {
+    await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => TransactionDetailScreen(
           transaksiId: t.id,
           isPeminjamView: widget.isPeminjamView,
+          infoMessage: message,
         ),
       ),
     );
-    if (changed == true) {
-      _refresh();
-    }
+    if (mounted) await _refresh();
   }
 
   Future<void> _handleCardAction(Transaction t, String action) async {
     if (action == 'detail') {
-      _openDetail(t);
-      return;
-    }
-    if (action == 'upload') {
-      final changed = await Navigator.push<bool>(
-        context,
-        MaterialPageRoute(builder: (_) => UploadProofScreen(transaksiId: t.id)),
-      );
-      if (changed == true && mounted) await _refresh();
+      await _openDetail(t);
       return;
     }
     if (_isProcessingAction) return;
 
+    if (action == 'upload') {
+      final uploaded = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => UploadProofScreen(transaksiId: t.id),
+        ),
+      );
+      if (uploaded == true && mounted) {
+        await _openDetail(t, message: 'Bukti pembayaran berhasil diunggah.');
+      }
+      return;
+    }
+
+    String apiAction = action;
+    String message;
     if (action == 'batal') {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -104,20 +131,26 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
           ],
         ),
       );
-      if (confirmed == true) await _sendAction(t, 'batal');
+      if (confirmed != true || !mounted) return;
+      message = 'Transaksi berhasil dibatalkan.';
+    } else if (action == 'tolak_permintaan' || action == 'tolak_bukti') {
+      final reason = await _askRejectionReason(
+        isProof: action == 'tolak_bukti',
+      );
+      if (reason == null || !mounted) return;
+      apiAction = 'tolak';
+      message = action == 'tolak_bukti'
+          ? 'Bukti pembayaran berhasil ditolak.'
+          : 'Permintaan berhasil ditolak.';
+      await _sendAction(t, apiAction, reason: reason, message: message);
+      return;
+    } else if (action == 'terima') {
+      message = 'Transaksi berhasil diperbarui.';
+    } else {
       return;
     }
 
-    if (action == 'tolak_permintaan' || action == 'tolak_bukti') {
-      final isProof = action == 'tolak_bukti';
-      final reason = await _askRejectionReason(isProof: isProof);
-      if (reason != null) {
-        await _sendAction(t, 'tolak', reason: reason);
-      }
-      return;
-    }
-
-    if (action == 'terima') await _sendAction(t, 'terima');
+    await _sendAction(t, apiAction, message: message);
   }
 
   Future<String?> _askRejectionReason({required bool isProof}) async {
@@ -129,11 +162,9 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
         content: TextField(
           controller: controller,
           maxLines: 3,
-          decoration: InputDecoration(
-            hintText: isProof
-                ? 'Alasan penolakan bukti wajib diisi'
-                : 'Alasan penolakan permintaan wajib diisi',
-            border: const OutlineInputBorder(),
+          decoration: const InputDecoration(
+            hintText: 'Alasan penolakan wajib diisi',
+            border: OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -159,6 +190,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
     Transaction t,
     String action, {
     String? reason,
+    required String message,
   }) async {
     setState(() => _isProcessingAction = true);
     try {
@@ -171,10 +203,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
         alasan: reason,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Transaksi berhasil diperbarui.')),
-      );
-      await _refresh();
+      await _openDetail(t, message: message);
     } on ApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -186,6 +215,32 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authStatus = context.watch<AuthProvider>().status;
+    if (authStatus == AuthStatus.unknown) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (authStatus != AuthStatus.loggedIn) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.lock_outline, size: 48, color: AppColors.muted),
+              const SizedBox(height: 12),
+              const Text(
+                'Masuk untuk melihat transaksi',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.text, fontSize: 16),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(onPressed: _openLogin, child: const Text('Masuk')),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Column(
       children: [
         _buildFilterTabs(),
