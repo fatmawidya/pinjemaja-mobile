@@ -44,10 +44,7 @@ class MyApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<AuthProvider>(
           create: (context) => AuthProvider(
-            AuthService(
-              context.read<CookieRequest>(),
-              context.read<TokenStore>(),
-            ),
+            AuthService(context.read<TokenStore>()),
           ),
         ),
         ChangeNotifierProxyProvider<AuthProvider, ChatInboxProvider>(

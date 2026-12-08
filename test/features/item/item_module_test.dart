@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
@@ -88,7 +87,7 @@ final _tinyPng = Uint8List.fromList(const [
 ]);
 
 class _StubAuthService extends AuthService {
-  _StubAuthService(this._user) : super(CookieRequest(), TokenStore());
+  _StubAuthService(this._user) : super(TokenStore());
 
   final Map<String, dynamic>? _user;
 
