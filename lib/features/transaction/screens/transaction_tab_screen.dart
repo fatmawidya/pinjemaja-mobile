@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'transaction_list_screen.dart';
 
 class TransactionTabScreen extends StatelessWidget {
-  const TransactionTabScreen({super.key});
+  const TransactionTabScreen({super.key, required this.onLoginTap});
+
+  final VoidCallback onLoginTap;
 
   @override
   Widget build(BuildContext context) {
@@ -27,10 +29,16 @@ class TransactionTabScreen extends StatelessWidget {
             ],
           ),
         ),
-        body: const TabBarView(
+        body: TabBarView(
           children: [
-            TransactionListScreen(isPeminjamView: true),
-            TransactionListScreen(isPeminjamView: false),
+            TransactionListScreen(
+              isPeminjamView: true,
+              onLoginTap: onLoginTap,
+            ),
+            TransactionListScreen(
+              isPeminjamView: false,
+              onLoginTap: onLoginTap,
+            ),
           ],
         ),
       ),

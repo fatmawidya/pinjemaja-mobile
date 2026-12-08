@@ -8,23 +8,29 @@ import 'package:pinjem_aja_mobile/features/transaction/services/api_client.dart'
 import 'package:pinjem_aja_mobile/features/transaction/widgets/transaction_card.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/upload_proof_screen.dart';
+import 'package:pinjem_aja_mobile/features/chat/widgets/chat_status.dart';
 import 'package:pinjem_aja_mobile/main.dart'; // AppColors
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
-import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
 
 class TransactionListScreen extends StatefulWidget {
-  const TransactionListScreen({super.key, required this.isPeminjamView});
+  const TransactionListScreen({
+    super.key,
+    required this.isPeminjamView,
+    required this.onLoginTap,
+  });
 
   final bool isPeminjamView;
+  final VoidCallback onLoginTap;
 
   @override
   State<TransactionListScreen> createState() => _TransactionListScreenState();
 }
 
 class _TransactionListScreenState extends State<TransactionListScreen> {
-  late Future<List<Transaction>> _future;
+  Future<List<Transaction>>? _future;
   String _statusFilter = 'semua';
   bool _isProcessingAction = false;
+  AuthStatus? _lastAuthStatus;
 
   static const _filters = [
     ('semua', 'Semua'),
@@ -44,18 +50,6 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
     if (auth.status == AuthStatus.unknown) {
       await auth.checkSession();
     }
-    if (!mounted || !auth.isLoggedIn) return;
-    setState(_load);
-  }
-
-  Future<void> _openLogin() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const AuthScreen()),
-    );
-    if (!mounted) return;
-    if (context.read<AuthProvider>().isLoggedIn) {
-      setState(_load);
-    }
   }
 
   void _load() {
@@ -67,7 +61,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
 
   Future<void> _refresh() async {
     setState(_load);
-    await _future;
+    await _future!;
   }
 
   void _changeFilter(String status) {
@@ -216,27 +210,20 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
   @override
   Widget build(BuildContext context) {
     final authStatus = context.watch<AuthProvider>().status;
+    if (_lastAuthStatus != authStatus) {
+      _lastAuthStatus = authStatus;
+      if (authStatus == AuthStatus.loggedIn) _load();
+    }
     if (authStatus == AuthStatus.unknown) {
       return const Center(child: CircularProgressIndicator());
     }
     if (authStatus != AuthStatus.loggedIn) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.lock_outline, size: 48, color: AppColors.muted),
-              const SizedBox(height: 12),
-              const Text(
-                'Masuk untuk melihat transaksi',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.text, fontSize: 16),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton(onPressed: _openLogin, child: const Text('Masuk')),
-            ],
-          ),
+      return ChatStatus(
+        icon: Icons.swap_horiz,
+        title: 'Masuk untuk melihat transaksi',
+        action: FilledButton(
+          onPressed: widget.onLoginTap,
+          child: const Text('Masuk'),
         ),
       );
     }
@@ -247,7 +234,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
         const Divider(height: 1, color: AppColors.border),
         Expanded(
           child: FutureBuilder<List<Transaction>>(
-            future: _future,
+            future: _future!,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());

@@ -27,7 +27,7 @@ class _MyHomePageState extends State<MyHomePage> {
   late final List<Widget> _pages = [
     ItemHomeScreen(onSearchTap: () => setState(() => _index = 1)),
     const SearchScreen(title: 'Search', icon: Icons.search),
-    TransactionTabScreen(),
+    TransactionTabScreen(onLoginTap: () => setState(() => _index = 4)),
     const ChatScreen(title: 'Chat', icon: Icons.chat_bubble_outline),
     const ProfileScreen(title: 'Profile', icon: Icons.person_outline),
   ];
