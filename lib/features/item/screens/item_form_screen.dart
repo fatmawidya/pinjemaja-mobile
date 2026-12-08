@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
+import 'package:pinjem_aja_mobile/features/item/services/item_auth_helper.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_dialogs.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.dart';
@@ -59,7 +59,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     _category = item?.category ?? itemCategories.first.code;
     _condition = item?.condition ?? 'baik';
     _existingImages = List<ItemImageModel>.from(item?.images ?? const []);
-    _service = widget.service ?? ItemService(_tryReadCookieRequest());
+    _service = resolveItemService(context, widget.service);
   }
 
   @override
@@ -68,14 +68,6 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     _priceController.dispose();
     _descriptionController.dispose();
     super.dispose();
-  }
-
-  CookieRequest? _tryReadCookieRequest() {
-    try {
-      return Provider.of<CookieRequest>(context, listen: false);
-    } catch (_) {
-      return null;
-    }
   }
 
   String _resolveLocationLabel() {
@@ -210,6 +202,10 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
         ..showSnackBar(SnackBar(content: Text(msg)));
     } on ItemApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 401) {
+        await handleItemUnauthorized(context, message: e.message);
+        return;
+      }
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -269,6 +265,10 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     } on ItemApiException catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
+      if (e.statusCode == 401) {
+        await handleItemUnauthorized(context, message: e.message);
+        return;
+      }
       if (e.code == 'payment_info_required') {
         await showPaymentRequiredDialog(context, e.message);
         return;
