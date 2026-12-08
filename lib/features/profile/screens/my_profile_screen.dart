@@ -185,6 +185,7 @@ class _HeaderCard extends StatelessWidget {
               username: profile.username,
               imageUrl: profile.avatarUrl,
               radius: 30,
+              heroTag: myAvatarHeroTag,
             ),
             const SizedBox(width: 14),
             Expanded(
