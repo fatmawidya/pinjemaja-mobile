@@ -462,6 +462,10 @@ void main() {
       expect(find.text('Kamera Fujifilm'), findsOneWidget);
       expect(find.text('Edit'), findsOneWidget);
       expect(find.text('Hapus'), findsOneWidget);
+      final myItemsNavBar = tester.widget<NavigationBar>(
+        find.byType(NavigationBar),
+      );
+      expect(myItemsNavBar.selectedIndex, 4);
     });
 
     testWidgets('ItemFormScreen validasi harga/foto dan dialog payment_info_required', (tester) async {
@@ -572,6 +576,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('KATEGORI'), findsOneWidget);
+      expect(find.text('PLATFORM BERBAGI BARANG BERBASIS KOMUNITAS'), findsOneWidget);
+      expect(find.text('⛺'), findsOneWidget);
+      expect(find.text('Olahraga'), findsOneWidget);
+      expect(find.byType(Image), findsAtLeastNWidgets(1));
       expect(find.text('REKOMENDASI BARANG'), findsOneWidget);
       expect(find.text('Cara Pinjam di PinjemAja'), findsOneWidget);
       expect(find.text('Kamera Fujifilm'), findsOneWidget);
@@ -583,6 +591,8 @@ void main() {
 
       expect(find.byType(ItemListScreen), findsOneWidget);
       expect(find.text('Semua Barang'), findsOneWidget);
+      final listNavBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(listNavBar.selectedIndex, 0);
     });
 
     testWidgets('Dialog hapus barang menampilkan konfirmasi sesuai desain', (tester) async {
@@ -617,6 +627,8 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: MyItemsScreen(service: service)));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Hapus'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Hapus'));
       await tester.pumpAndSettle();
 
