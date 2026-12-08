@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
@@ -56,7 +55,7 @@ class _NoopProfileCache extends ProfileCache {
 class _StubAuthService extends AuthService {
   _StubAuthService([TokenStore? tokens])
       : _stubTokens = tokens ?? _FakeTokenStore(),
-        super(CookieRequest(), tokens ?? _FakeTokenStore());
+        super(tokens ?? _FakeTokenStore());
 
   final TokenStore _stubTokens;
 

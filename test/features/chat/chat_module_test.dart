@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
 import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/chat/providers/chat_provider.dart';
@@ -473,10 +472,9 @@ void main() {
   testWidgets(
     'item detail opens sign-in for guests and links to the owner profile',
     (tester) async {
-      final session = CookieRequest();
       SharedPreferences.setMockInitialValues({});
       final tokens = TokenStore();
-      final auth = AuthProvider(AuthService(session, tokens))
+      final auth = AuthProvider(AuthService(tokens))
         ..status = AuthStatus.loggedOut;
       addTearDown(auth.dispose);
       final client = MockClient(
@@ -494,7 +492,6 @@ void main() {
       await tester.pumpWidget(
         MultiProvider(
           providers: [
-            Provider<CookieRequest>.value(value: session),
             Provider<TokenStore>.value(value: tokens),
             ChangeNotifierProvider<AuthProvider>.value(value: auth),
           ],
@@ -692,7 +689,7 @@ http.Response _response(Map<String, dynamic> data, {int code = 200}) =>
     );
 
 class _ExpiredAuthService extends AuthService {
-  _ExpiredAuthService(TokenStore tokens) : super(CookieRequest(), tokens);
+  _ExpiredAuthService(super.tokens);
   int checks = 0;
   @override
   Future<Map<String, dynamic>?> status() async {
