@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
+import 'package:pinjem_aja_mobile/features/item/services/item_auth_helper.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
-import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
 import 'package:pinjem_aja_mobile/main.dart';
-import 'package:provider/provider.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
 
@@ -39,6 +37,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
   List<ItemSummary> _items = const [];
   String? _selectedCategory;
   bool _loading = true;
+  bool _needsLogin = false;
   String? _error;
 
   bool get _isOwnerFiltered => widget.ownerId != null;
@@ -47,29 +46,21 @@ class _ItemListScreenState extends State<ItemListScreen> {
   void initState() {
     super.initState();
     _selectedCategory = widget.initialCategory;
-    _service = widget.service ?? ItemService(_tryReadCookieRequest());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _service = resolveItemService(context, widget.service);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ensureItemAuthChecked(context);
+      _load();
+    });
   }
 
-  CookieRequest? _tryReadCookieRequest() {
-    try {
-      return Provider.of<CookieRequest>(context, listen: false);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  bool _isLoggedIn() {
-    try {
-      return Provider.of<AuthProvider>(context, listen: false).isLoggedIn;
-    } catch (_) {
-      return false;
-    }
-  }
+  bool _isLoggedIn() =>
+      tryReadItemDependency<AuthProvider>(context)?.isLoggedIn ?? false;
 
   Future<void> _load() async {
     setState(() {
       _loading = true;
+      _needsLogin = false;
       _error = null;
     });
     try {
@@ -84,7 +75,12 @@ class _ItemListScreenState extends State<ItemListScreen> {
       });
     } on ItemApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 401) {
+        await clearItemAuthSession(context);
+        if (!mounted) return;
+      }
       setState(() {
+        _needsLogin = e.statusCode == 401;
         _error = e.message;
         _loading = false;
       });
@@ -93,11 +89,9 @@ class _ItemListScreenState extends State<ItemListScreen> {
 
   Future<void> _openAddItem() async {
     if (!_isLoggedIn() && widget.service == null) {
-      await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const AuthScreen()),
-      );
+      final loggedIn = await openItemAuthScreen(context);
       if (!mounted) return;
-      if (!_isLoggedIn()) return;
+      if (!loggedIn && !_isLoggedIn()) return;
     }
     final result = await Navigator.of(context).push<dynamic>(
       MaterialPageRoute(builder: (_) => ItemFormScreen(service: _service)),
@@ -269,11 +263,24 @@ class _ItemListScreenState extends State<ItemListScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline, size: 48, color: AppColors.danger),
+              Icon(
+                _needsLogin ? Icons.lock_outline : Icons.error_outline,
+                size: 48,
+                color: _needsLogin ? AppColors.secondary : AppColors.danger,
+              ),
               const SizedBox(height: 12),
               Text(_error!, textAlign: TextAlign.center),
               const SizedBox(height: 16),
-              ElevatedButton(onPressed: _load, child: const Text('Coba Lagi')),
+              if (_needsLogin)
+                ElevatedButton(
+                  onPressed: () async {
+                    final loggedIn = await openItemAuthScreen(context);
+                    if (loggedIn && mounted) _load();
+                  },
+                  child: const Text('Masuk / Daftar'),
+                )
+              else
+                ElevatedButton(onPressed: _load, child: const Text('Coba Lagi')),
             ],
           ),
         ),
