@@ -59,14 +59,6 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     }
   }
 
-  bool _isLoggedIn() {
-    try {
-      return Provider.of<AuthProvider>(context, listen: false).isLoggedIn;
-    } catch (_) {
-      return false;
-    }
-  }
-
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -121,7 +113,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final loggedIn = _isLoggedIn();
+    final loggedIn = context.watch<AuthProvider?>()?.isLoggedIn ?? false;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -508,98 +500,102 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   ),
                 ],
               )
-            : loggedIn
-                ? Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => ChatThreadScreen.openForItem(context, item.id),
-                          icon: const Icon(
-                            Icons.chat_bubble_outline,
-                            size: 18,
-                          ),
-                          label: const Text('Chat Pemilik'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primary,
-                            side: const BorderSide(color: AppColors.primary),
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: item.isAvailable
-                              ? () async {
-                                  final created = await Navigator.push<bool>(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => TransactionFormScreen(
-                                        itemId: item.id,
-                                        itemNama: item.name,
-                                        itemHarga: item.price.toString(), // Pastikan tipe data sesuai
-                                        itemImageUrl: item.images.isNotEmpty ? item.images.first.url : null,
-                                      ),
-                                    ),
-                                  );
-
-                                  // Jika berhasil dibuat, refresh halaman detail
-                                  if (created == true && mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Permintaan peminjaman berhasil diajukan.'),
-                                      ),
-                                    );
-                                    _load();
-                                  }
-                                }
-                              : null,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.accent,
-                            foregroundColor: AppColors.primary,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          child: Text(
-                            item.isAvailable
-                                ? 'Ajukan Pinjaman'
-                                : 'Tidak Tersedia',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                : SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const AuthScreen()),
-                        );
-                        if (mounted) _load();
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.accent,
+            : Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () =>
+                          ChatThreadScreen.openForItem(context, item.id),
+                      icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                      label: const Text('Chat Pemilik'),
+                      style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.primary,
-                        elevation: 0,
+                        side: const BorderSide(color: AppColors.primary),
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      child: const Text(
-                        'Masuk untuk Meminjam',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
                     ),
                   ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: loggedIn
+                        ? ElevatedButton(
+                            onPressed: item.isAvailable
+                                ? () async {
+                                    final created = await Navigator.push<bool>(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => TransactionFormScreen(
+                                          itemId: item.id,
+                                          itemNama: item.name,
+                                          itemHarga: item.price.toString(), // Pastikan tipe data sesuai
+                                          itemImageUrl: item.images.isNotEmpty
+                                              ? item.images.first.url
+                                              : null,
+                                        ),
+                                      ),
+                                    );
+
+                                    // Jika berhasil dibuat, refresh halaman detail
+                                    if (created == true && mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Permintaan peminjaman berhasil diajukan.',
+                                              ),
+                                            ),
+                                          );
+                                      _load();
+                                    }
+                                  }
+                                : null,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.accent,
+                              foregroundColor: AppColors.primary,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: Text(
+                              item.isAvailable
+                                  ? 'Ajukan Pinjaman'
+                                  : 'Tidak Tersedia',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          )
+                        : ElevatedButton(
+                            onPressed: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const AuthScreen(),
+                                ),
+                              );
+                              if (mounted) _load();
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.accent,
+                              foregroundColor: AppColors.primary,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: const Text(
+                              'Masuk untuk Meminjam',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                  ),
+                ],
+              ),
       ),
     );
   }

@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/features/chat/models/chat_models.dart';
 import 'package:pinjem_aja_mobile/features/chat/providers/chat_provider.dart';
+import 'package:pinjem_aja_mobile/features/chat/screens/chat_sign_in.dart';
 import 'package:pinjem_aja_mobile/features/chat/screens/chat_thread_screen.dart';
 import 'package:pinjem_aja_mobile/features/chat/services/chat_service.dart';
 import 'package:pinjem_aja_mobile/features/chat/widgets/chat_status.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
-import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
 import 'package:provider/provider.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -43,13 +43,7 @@ class _ChatScreenState extends State<ChatScreen> {
           title: 'Masuk untuk membuka chat',
           detail: 'Diskusikan peminjaman dengan pemilik barang.',
           action: FilledButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (context) => context.watch<AuthProvider>().isLoggedIn
-                    ? const _SignedIn()
-                    : const AuthScreen(),
-              ),
-            ),
+            onPressed: () => signInForChat(context),
             child: const Text('Masuk'),
           ),
         ),
@@ -74,29 +68,16 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
-class _SignedIn extends StatelessWidget {
-  const _SignedIn();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Chat')),
-      body: ChatStatus(
-        icon: Icons.check_circle_outline,
-        title: 'Kamu sudah masuk',
-        action: FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Buka inbox'),
-        ),
-      ),
-    );
-  }
-}
-
 class _Inbox extends StatelessWidget {
   const _Inbox({required this.userId});
 
   final int userId;
+
+  Future<void> _signIn(BuildContext context, ChatInboxProvider inbox) async {
+    if (!await signInForChat(context) || !context.mounted) return;
+    final auth = context.read<AuthProvider>();
+    if (auth.isLoggedIn && auth.user?['id'] == userId) await inbox.load();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -123,11 +104,17 @@ class _Inbox extends StatelessWidget {
               ),
               if (inbox.error case final error?)
                 ChatStatus(
-                  icon: Icons.cloud_off_outlined,
+                  icon: inbox.sessionExpired
+                      ? Icons.lock_outline
+                      : Icons.cloud_off_outlined,
                   title: error,
                   action: OutlinedButton(
-                    onPressed: inbox.loading ? null : inbox.load,
-                    child: const Text('Coba lagi'),
+                    onPressed: inbox.sessionExpired
+                        ? () => _signIn(context, inbox)
+                        : inbox.load,
+                    child: Text(
+                      inbox.sessionExpired ? 'Masuk lagi' : 'Coba lagi',
+                    ),
                   ),
                 ),
               if (conversations != null &&
@@ -138,7 +125,10 @@ class _Inbox extends StatelessWidget {
                   title: 'Belum ada percakapan',
                   detail: 'Buka detail barang dan pilih Chat untuk mulai.',
                 ),
-              for (final conversation in conversations ?? <ChatConversation>[])
+              for (final conversation
+                  in inbox.sessionExpired
+                      ? const <ChatConversation>[]
+                      : conversations ?? const <ChatConversation>[])
                 _ConversationTile(
                   conversation: conversation,
                   onTap: () async {

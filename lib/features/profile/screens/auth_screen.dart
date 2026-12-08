@@ -6,7 +6,9 @@ import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart'
 const _reservedUsernames = {'admin', 'root', 'administrator', 'pinjemaja'};
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+  const AuthScreen({super.key, this.onAuthenticated});
+
+  final VoidCallback? onAuthenticated;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -123,6 +125,7 @@ class _AuthScreenState extends State<AuthScreen> {
         backgroundColor: AppColors.secondary,
         content: Text(_isLogin ? 'Berhasil masuk.' : 'Akun berhasil dibuat. Selamat datang!'),
       ));
+      widget.onAuthenticated?.call();
       return;
     }
 

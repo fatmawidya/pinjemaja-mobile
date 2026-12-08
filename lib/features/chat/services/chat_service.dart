@@ -1,22 +1,33 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/config/api_config.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
 import 'package:pinjem_aja_mobile/features/chat/models/chat_models.dart';
 
+import 'chat_http_client.dart'
+    if (dart.library.js_interop) 'chat_http_client_web.dart';
+
+class ChatSessionExpired extends ApiException {
+  ChatSessionExpired({super.statusCode})
+    : super('Sesi berakhir. Masuk kembali untuk membuka chat.');
+}
+
 class ChatService {
   ChatService(this._sessionHeaders, {http.Client? client, String? baseUrl})
-    : _client = client ?? http.Client(),
+    : _client = client ?? createChatClient(),
       _base = '${baseUrl ?? ApiConfig.baseUrl}/api/chat';
 
-  factory ChatService.session(CookieRequest session) {
+  factory ChatService.session(CookieRequest session, {String? baseUrl}) {
     return ChatService(() async {
       await session.init();
-      return session.headers;
-    });
+      // The browser sends session cookies through its credentialed client.
+      return Map<String, String>.of(session.headers)
+        ..removeWhere((name, _) => kIsWeb && name.toLowerCase() == 'cookie');
+    }, baseUrl: baseUrl);
   }
 
   final Future<Map<String, String>> Function() _sessionHeaders;
@@ -93,11 +104,22 @@ class ChatService {
     }
 
     final code = response.statusCode;
+    if (code == 401) throw ChatSessionExpired(statusCode: code);
+    if (code == 404 &&
+        response.headers['content-type']?.contains('text/html') == true) {
+      throw ApiException(
+        'Endpoint chat belum tersedia di server.',
+        statusCode: code,
+      );
+    }
     final result = _decode(
       () => _object(jsonDecode(utf8.decode(response.bodyBytes))),
       statusCode: code,
     );
     if (code < 200 || code >= 300 || result['status'] != true) {
+      if (code == 403 && result['code'] == 'not_authenticated') {
+        throw ChatSessionExpired(statusCode: code);
+      }
       final errors = result['errors'];
       final textErrors = errors is Map ? errors['text'] : null;
       final message = result['message'] ?? result['detail'];

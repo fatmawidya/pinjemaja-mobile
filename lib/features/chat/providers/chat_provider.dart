@@ -9,6 +9,7 @@ class ChatInboxProvider extends ChangeNotifier {
   final ChatService _service;
   List<ChatConversation>? conversations;
   String? error;
+  bool sessionExpired = false;
   bool loading = false;
   bool _disposed = false;
 
@@ -19,8 +20,10 @@ class ChatInboxProvider extends ChangeNotifier {
     notifyListeners();
     try {
       conversations = await _service.inbox();
+      sessionExpired = false;
     } on ApiException catch (e) {
       error = e.message;
+      sessionExpired = e is ChatSessionExpired;
     } finally {
       loading = false;
       if (!_disposed) notifyListeners();
@@ -49,13 +52,14 @@ class ChatThreadProvider extends ChangeNotifier {
   ChatConversation? conversation;
   List<ChatMessage>? messages;
   String? error;
+  bool sessionExpired = false;
   bool loading = false;
   bool saving = false;
   bool _disposed = false;
   int _revision = 0;
 
   Future<void> load({bool quiet = false}) async {
-    if (loading || saving || _disposed) return;
+    if (loading || saving || _disposed || (quiet && sessionExpired)) return;
     final revision = _revision;
     loading = true;
     if (!quiet) notifyListeners();
@@ -69,8 +73,12 @@ class ChatThreadProvider extends ChangeNotifier {
       if (revision != _revision) return;
       messages = result;
       error = null;
+      sessionExpired = false;
     } on ApiException catch (e) {
-      if (revision == _revision) error = e.message;
+      if (revision == _revision) {
+        error = e.message;
+        sessionExpired = e is ChatSessionExpired;
+      }
     } finally {
       loading = false;
       if (!_disposed) notifyListeners();
@@ -86,6 +94,7 @@ class ChatThreadProvider extends ChangeNotifier {
   Future<void> delete(int id) => _save(() => _service.delete(id));
 
   Future<void> _save(Future<ChatMessage> Function() action) async {
+    if (sessionExpired) throw ChatSessionExpired();
     if (saving || _disposed) {
       throw ApiException('Tunggu sampai permintaan sebelumnya selesai.');
     }
@@ -103,6 +112,10 @@ class ChatThreadProvider extends ChangeNotifier {
       }
       messages = current;
       error = null;
+    } on ChatSessionExpired catch (e) {
+      sessionExpired = true;
+      error = e.message;
+      rethrow;
     } finally {
       saving = false;
       if (!_disposed) notifyListeners();
