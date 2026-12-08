@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:pinjem_aja_mobile/core/utils/layout.dart';
 import 'package:pinjem_aja_mobile/core/widgets/app_input.dart';
 import 'package:pinjem_aja_mobile/features/profile/models/payment_options.dart';
 import 'package:pinjem_aja_mobile/features/profile/models/profile.dart';
@@ -391,7 +392,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             onChanged: () => setState(() {}),
             child: ListView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+              padding: EdgeInsets.fromLTRB(
+                  sidePadding(context), 20, sidePadding(context), 32),
               children: [
                 // avatar
                 Center(
