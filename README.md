@@ -137,18 +137,23 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 | Method | Endpoint | Auth | Keterangan |
 |--------|----------|------|------------|
 | `GET` | `/api/chat/conversations/` | Ya | Daftar percakapan (inbox) pengguna |
-| `POST` | `/api/chat/start/<uuid:item_id>/` | Ya | Mulai atau buka percakapan terkait barang tertentu |
-| `POST` | `/api/chat/start/user/<int:user_id>/` | Ya | Mulai atau buka chat umum dari profil publik, terpisah dari chat barang |
+| `POST` | `/api/chat/start/<uuid:item_id>/` | Ya | Buka chat pengguna yang sama dan siapkan kartu konteks barang |
+| `POST` | `/api/chat/start/user/<int:user_id>/` | Ya | Buka percakapan gabungan dengan pengguna dari profil publik |
 | `GET` | `/api/chat/conversations/<int:id>/messages/` | Ya | Ambil daftar pesan dalam percakapan |
 | `POST` | `/api/chat/conversations/<int:id>/messages/` | Ya | Kirim pesan baru |
 | `PUT` / `PATCH` | `/api/chat/messages/<int:id>/` | Ya | Edit pesan milik sendiri |
-| `DELETE` | `/api/chat/messages/<int:id>/` | Ya | Hapus pesan milik sendiri |
+| `DELETE` | `/api/chat/messages/<int:id>/` | Ya | Hapus pesan sendiri untuk semua peserta |
+| `POST` | `/api/chat/messages/<int:id>/hide/` | Ya | Hapus pesan sendiri dari riwayat pengguna saat ini saja |
 
-Untuk uji chat lokal, jalankan Django dengan API chat di port `8000`.
-Jalankan `flutter run -d chrome --dart-define=LOCAL=true` untuk Flutter Web
-atau `flutter run --dart-define=LOCAL=true` di emulator Android, lalu masuk
-dengan akun Django lokal. Dari detail barang, tombol **Chat Pemilik** membuka chat
-barang. **Lihat Profil → Chat Pemilik** membuka chat umum.
+Untuk uji chat lokal, jalankan Django dengan API chat di port 8000.
+Jalankan Flutter Web dengan flag LOCAL=true, lalu masuk dengan akun Django lokal.
+Chat dari profil dan detail barang memakai satu riwayat per orang. Saat masuk
+dari barang, kartu barang disiapkan untuk dikirim bersama pesan pertama.
+POST pesan dapat menyertakan item_id. Respons pesan memuat context_item dan edited_at.
+Filter All/Unread dan badge navigasi menghitung jumlah orang dengan pesan belum dibaca.
+Menu pesan sendiri menyediakan Edit dan Hapus. Pilihan Hapus membuka pilihan
+Hapus untuk saya atau Hapus untuk semua, diikuti konfirmasi. Pesan orang lain
+tidak memiliki menu perubahan. Teks pesan rata kiri. Footer di kanan berurutan edited, jam, dan menu pesan. Ikon toko membuka profil publik pemilik, seperti tombol Lihat Profil.
 
 > **Catatan:** Endpoint autentikasi sudah di-deploy dan dapat diakses dari luar jaringan. Endpoint modul lain dapat disesuaikan sebelum pengumpulan akhir; tanda ✅/🚧 di tabel menunjukkan statusnya.
 
