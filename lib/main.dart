@@ -51,13 +51,13 @@ class MyApp extends StatelessWidget {
         ),
         ChangeNotifierProxyProvider<AuthProvider, ChatInboxProvider>(
           create: (context) => ChatInboxProvider(
-            ChatService.session(context.read<CookieRequest>()),
+            ChatService(context.read<TokenStore>()),
           ),
           update: (context, auth, previous) {
             final inbox =
                 previous ??
                 ChatInboxProvider(
-                  ChatService.session(context.read<CookieRequest>()),
+                  ChatService(context.read<TokenStore>()),
                 );
             final id = auth.user?['id'];
             inbox.syncUser(auth.isLoggedIn && id is int ? id : null);

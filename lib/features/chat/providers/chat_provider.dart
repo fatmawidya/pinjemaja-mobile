@@ -72,7 +72,7 @@ class ChatInboxProvider extends ChangeNotifier with WidgetsBindingObserver {
   bool _disposed = false;
 
   Future<void> load({bool quiet = false}) async {
-    if (loading || _disposed) return;
+    if (loading || _disposed || (quiet && sessionExpired)) return;
     final revision = _revision;
     loading = true;
     if (!quiet) error = null;

@@ -6,7 +6,7 @@ import 'package:pinjem_aja_mobile/features/chat/widgets/message_delete_dialog.da
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
 import 'package:pinjem_aja_mobile/features/chat/models/chat_models.dart';
 import 'package:pinjem_aja_mobile/features/chat/providers/chat_provider.dart';
@@ -108,7 +108,7 @@ class ChatThreadScreen extends StatelessWidget {
       create: (context) {
         final inbox = context.read<ChatInboxProvider?>();
         final provider = ChatThreadProvider(
-          ChatService.session(context.read<CookieRequest>()),
+          ChatService(context.read<TokenStore>()),
           conversation: conversation,
           itemId: itemId,
           targetUserId: targetUserId,
