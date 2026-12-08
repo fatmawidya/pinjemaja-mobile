@@ -9,6 +9,7 @@ import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
+import 'package:pinjem_aja_mobile/features/profile/services/profile_cache.dart';
 import 'package:pinjem_aja_mobile/features/search/models/search_filter.dart';
 import 'package:pinjem_aja_mobile/features/search/models/search_item.dart';
 import 'package:pinjem_aja_mobile/features/search/screens/search_screen.dart';
@@ -16,27 +17,59 @@ import 'package:pinjem_aja_mobile/features/search/services/search_service.dart';
 import 'package:pinjem_aja_mobile/features/search/widgets/search_item_card.dart';
 import 'package:provider/provider.dart';
 
-class _FakeCookieRequest extends CookieRequest {
-  bool initCalled = false;
+class _FakeTokenStore extends TokenStore {
+  String? _memToken;
+  bool ensureLoadedCalled = false;
+  bool clearCalled = false;
 
-  _FakeCookieRequest({Map<String, String>? initialHeaders}) {
-    if (initialHeaders != null) {
-      headers.addAll(initialHeaders);
-    }
+  _FakeTokenStore([this._memToken]);
+
+  @override
+  bool get hasToken => _memToken != null && _memToken!.isNotEmpty;
+
+  @override
+  Map<String, String> get authHeaders =>
+      hasToken ? {'Authorization': 'Token $_memToken'} : const {};
+
+  @override
+  Future<void> ensureLoaded() async {
+    ensureLoadedCalled = true;
   }
 
   @override
-  Future<void> init() async {
-    initCalled = true;
-    headers['cookie'] = 'sessionid=fake-session-123';
+  Future<void> save(String token) async {
+    _memToken = token;
+  }
+
+  @override
+  Future<void> clear() async {
+    clearCalled = true;
+    _memToken = null;
   }
 }
 
+class _NoopProfileCache extends ProfileCache {
+  @override
+  Future<void> clearAll() async {}
+}
+
 class _StubAuthService extends AuthService {
-  _StubAuthService() : super(_FakeCookieRequest(), TokenStore());
+  _StubAuthService([TokenStore? tokens])
+      : _stubTokens = tokens ?? _FakeTokenStore(),
+        super(CookieRequest(), tokens ?? _FakeTokenStore());
+
+  final TokenStore _stubTokens;
 
   @override
-  Future<void> logout() async {}
+  Future<Map<String, dynamic>?> status() async {
+    await _stubTokens.ensureLoaded();
+    return _stubTokens.hasToken ? {'id': 10, 'username': 'celine'} : null;
+  }
+
+  @override
+  Future<void> logout() async {
+    await _stubTokens.clear();
+  }
 }
 
 void main() {
@@ -162,12 +195,32 @@ void main() {
       expect(result.history.first.keyword, 'switch');
     });
 
-    test('searchItems meneruskan cookie dari CookieRequest setelah init()',
+    test(
+        'searchItems, fetchFilterOptions, dan deleteHistory mengirim header Authorization dari TokenStore',
         () async {
-      String? capturedCookie;
-      final fakeReq = _FakeCookieRequest();
+      final capturedAuthHeaders = <String, String?>{};
+      final fakeTokens = _FakeTokenStore('fake-token-123');
       final mockClient = MockClient((request) async {
-        capturedCookie = request.headers['cookie'];
+        capturedAuthHeaders['${request.method} ${request.url.path}'] =
+            request.headers['Authorization'];
+        if (request.url.path == '/api/search/locations/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'locations': ['Depok'],
+              'user_city': 'Depok',
+              'categories': [],
+              'conditions': [],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'DELETE') {
+          return http.Response(
+            jsonEncode({'status': true, 'history': []}),
+            200,
+          );
+        }
         return http.Response(
           jsonEncode({
             'status': true,
@@ -185,12 +238,28 @@ void main() {
         httpClient: mockClient,
       );
 
+      await service.fetchFilterOptions(tokenStore: fakeTokens);
       final res = await service.searchItems(
         const SearchFilter(nearbyOnly: true),
-        request: fakeReq,
+        tokenStore: fakeTokens,
       );
-      expect(fakeReq.initCalled, isTrue);
-      expect(capturedCookie, 'sessionid=fake-session-123');
+      await service.deleteHistory(7, tokenStore: fakeTokens);
+      await service.clearHistory(tokenStore: fakeTokens);
+
+      expect(fakeTokens.ensureLoadedCalled, isTrue);
+      expect(
+        capturedAuthHeaders['GET /api/search/locations/'],
+        'Token fake-token-123',
+      );
+      expect(capturedAuthHeaders['GET /api/search/'], 'Token fake-token-123');
+      expect(
+        capturedAuthHeaders['DELETE /api/search/history/7/'],
+        'Token fake-token-123',
+      );
+      expect(
+        capturedAuthHeaders['DELETE /api/search/history/clear/'],
+        'Token fake-token-123',
+      );
       expect(res.userCity, 'Depok');
     });
 
@@ -746,6 +815,191 @@ void main() {
       );
       expect(find.text('Sedang dipinjam'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'respons 401 pada pencarian menampilkan pesan sesi habis tanpa retry dan membersihkan token',
+        (tester) async {
+      var searchCalls = 0;
+      var loginTapped = false;
+      final fakeTokens = _FakeTokenStore('expired-token');
+      final authProvider = AuthProvider(
+        _StubAuthService(fakeTokens),
+        cache: _NoopProfileCache(),
+      )
+        ..status = AuthStatus.loggedIn
+        ..user = {'id': 10, 'username': 'celine'};
+
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/search/locations/') {
+          return http.Response(
+            jsonEncode({'status': false, 'message': 'Token tidak valid.'}),
+            401,
+          );
+        }
+        if (request.url.path == '/api/search/') {
+          searchCalls++;
+          if (request.headers.containsKey('Authorization')) {
+            return http.Response(
+              jsonEncode({'status': false, 'message': 'Token tidak valid.'}),
+              401,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': 1,
+              'user_city': null,
+              'items': [
+                {
+                  'id': 'pub-1',
+                  'name': 'Tenda Dome 4P',
+                  'description': 'Siap pakai',
+                  'category': 'camping',
+                  'category_display': 'Camping',
+                  'price': 25000,
+                  'formatted_price': 'Rp25.000',
+                  'location': 'Bandung',
+                  'condition': 'baik',
+                  'condition_display': 'Baik',
+                  'status': 'tersedia',
+                  'status_display': 'Tersedia',
+                  'is_available': true,
+                  'image_url': null,
+                  'owner_username': 'della',
+                },
+              ],
+              'history': [],
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<TokenStore>.value(value: fakeTokens),
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ],
+          child: MaterialApp(
+            home: SearchScreen(
+              title: 'Search',
+              icon: Icons.search,
+              service: service,
+              onLoginTap: () => loginTapped = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Hanya 1 kali request, tidak retry terus-terusan
+      expect(searchCalls, 1);
+      expect(fakeTokens.clearCalled, isTrue);
+      expect(fakeTokens.hasToken, isFalse);
+      expect(authProvider.isLoggedIn, isFalse);
+      expect(find.text('Sesi berakhir. Silakan masuk lagi.'), findsOneWidget);
+      expect(find.text('Masuk / Daftar'), findsOneWidget);
+
+      await tester.tap(find.text('Masuk / Daftar'));
+      await tester.pump();
+      expect(loginTapped, isTrue);
+
+      // Pengguna juga bisa memilih lanjut sebagai tamu tanpa token lama
+      await tester.tap(find.text('Lanjut tanpa login'));
+      await tester.pumpAndSettle();
+      expect(searchCalls, 2);
+      expect(find.text('Tenda Dome 4P'), findsOneWidget);
+    });
+
+    testWidgets(
+        'respons 401 saat hapus semua riwayat menampilkan SnackBar sesi habis tanpa retry',
+        (tester) async {
+      var clearCalls = 0;
+      var loginTapped = false;
+      final fakeTokens = _FakeTokenStore('expired-token');
+
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/search/locations/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'locations': ['Depok'],
+              'user_city': 'Depok',
+              'categories': [
+                {'code': 'game', 'label': 'Game'},
+              ],
+              'conditions': [
+                {'code': 'baik', 'label': 'Baik'},
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/search/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'count': 0,
+              'user_city': 'Depok',
+              'items': [],
+              'history': [
+                {'id': 1, 'keyword': 'kamera'},
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/search/history/clear/') {
+          clearCalls++;
+          return http.Response(
+            jsonEncode({'status': false, 'message': 'Unauthorized'}),
+            401,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = SearchService(
+        baseUrl: 'http://localhost:8000',
+        httpClient: mockClient,
+      );
+
+      await tester.pumpWidget(
+        Provider<TokenStore>.value(
+          value: fakeTokens,
+          child: MaterialApp(
+            home: SearchScreen(
+              title: 'Search',
+              icon: Icons.search,
+              service: service,
+              onLoginTap: () => loginTapped = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('kamera'), findsOneWidget);
+      await tester.tap(find.text('Hapus Semua'));
+      await tester.pumpAndSettle();
+
+      expect(clearCalls, 1);
+      expect(fakeTokens.clearCalled, isTrue);
+      expect(find.text('kamera'), findsNothing);
+      expect(find.text('Sesi berakhir. Silakan masuk lagi.'), findsOneWidget);
+      expect(find.text('Masuk'), findsOneWidget);
+
+      await tester.tap(find.text('Masuk'));
+      await tester.pump();
+      expect(loginTapped, isTrue);
     });
   });
 }

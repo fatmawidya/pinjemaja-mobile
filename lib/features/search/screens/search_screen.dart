@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
+import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
 import 'package:pinjem_aja_mobile/main.dart';
 import 'package:provider/provider.dart';
 
@@ -20,6 +21,7 @@ class SearchScreen extends StatefulWidget {
   final String title;
   final SearchService? service;
   final ValueChanged<SearchItem>? onItemTap;
+  final VoidCallback? onLoginTap;
 
   const SearchScreen({
     super.key,
@@ -27,6 +29,7 @@ class SearchScreen extends StatefulWidget {
     required this.icon,
     this.service,
     this.onItemTap,
+    this.onLoginTap,
   });
 
   @override
@@ -51,6 +54,8 @@ class _SearchScreenState extends State<SearchScreen> {
   String? _userCity;
 
   bool _isLoading = true;
+  bool _isSessionExpired = false;
+  bool _suppressNextAuthReload = false;
   String? _errorMessage;
   int _requestSequence = 0;
   int _optionsSequence = 0;
@@ -88,9 +93,9 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
-  CookieRequest? _tryReadCookieRequest() {
+  TokenStore? _tryReadTokenStore() {
     try {
-      return Provider.of<CookieRequest>(context, listen: false);
+      return Provider.of<TokenStore>(context, listen: false);
     } catch (_) {
       return null;
     }
@@ -113,12 +118,18 @@ class _SearchScreenState extends State<SearchScreen> {
     _lastAuthStatus = nextStatus;
     _lastAuthUserId = nextUserId;
 
+    if (!mounted) return;
+    if (_suppressNextAuthReload && nextStatus != AuthStatus.loggedIn) {
+      _suppressNextAuthReload = false;
+      return;
+    }
+    _suppressNextAuthReload = false;
+
     // Batalkan respons in-flight milik akun sebelumnya agar tidak membocorkan state.
     _requestSequence++;
     _optionsSequence++;
     _historySequence++;
 
-    if (!mounted) return;
     setState(() {
       if (nextStatus != AuthStatus.loggedIn) {
         _history = const [];
@@ -126,9 +137,48 @@ class _SearchScreenState extends State<SearchScreen> {
         if (_filter.nearbyOnly) {
           _filter = _filter.copyWith(nearbyOnly: false);
         }
+      } else {
+        _isSessionExpired = false;
+        _errorMessage = null;
       }
     });
     _loadInitialData();
+  }
+
+  /// Bersihkan token kedaluwarsa tanpa memicu retry otomatis.
+  Future<void> _clearExpiredSession() async {
+    final tokens = _tryReadTokenStore();
+    if (tokens != null) {
+      await tokens.clear();
+    }
+    final auth = _tryReadAuthProvider();
+    if (auth != null && auth.isLoggedIn) {
+      _suppressNextAuthReload = true;
+      try {
+        await auth.checkSession();
+      } finally {
+        _suppressNextAuthReload = false;
+      }
+    }
+  }
+
+  Future<void> _openAuthScreen({String? notice}) async {
+    if (widget.onLoginTap != null) {
+      widget.onLoginTap!();
+      return;
+    }
+    final loggedIn = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _SearchAuthGate(notice: notice),
+      ),
+    );
+    if (loggedIn == true && mounted && _authProvider == null) {
+      setState(() {
+        _isSessionExpired = false;
+        _errorMessage = null;
+      });
+      await _loadInitialData();
+    }
   }
 
   Future<void> _loadInitialData() async {
@@ -156,7 +206,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final currentSeq = ++_optionsSequence;
     try {
       final options = await _service.fetchFilterOptions(
-        request: _tryReadCookieRequest(),
+        tokenStore: _tryReadTokenStore(),
       );
       if (!mounted || currentSeq != _optionsSequence) return;
       setState(() {
@@ -179,6 +229,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (showLoader && mounted) {
       setState(() {
         _isLoading = true;
+        _isSessionExpired = false;
         _errorMessage = null;
       });
     }
@@ -186,7 +237,7 @@ class _SearchScreenState extends State<SearchScreen> {
     try {
       final result = await _service.searchItems(
         _filter,
-        request: _tryReadCookieRequest(),
+        tokenStore: _tryReadTokenStore(),
       );
       if (!mounted || currentSeq != _requestSequence) return;
       setState(() {
@@ -197,18 +248,36 @@ class _SearchScreenState extends State<SearchScreen> {
           _filter = _filter.copyWith(nearbyOnly: false);
         }
         _isLoading = false;
+        _isSessionExpired = false;
         _errorMessage = null;
       });
     } on SearchException catch (e) {
       if (!mounted || currentSeq != _requestSequence) return;
+      if (e.statusCode == 401) {
+        await _clearExpiredSession();
+        if (!mounted || currentSeq != _requestSequence) return;
+        setState(() {
+          _isLoading = false;
+          _isSessionExpired = true;
+          _errorMessage = e.message;
+          _history = const [];
+          _userCity = null;
+          if (_filter.nearbyOnly) {
+            _filter = _filter.copyWith(nearbyOnly: false);
+          }
+        });
+        return;
+      }
       setState(() {
         _isLoading = false;
+        _isSessionExpired = false;
         _errorMessage = e.message;
       });
     } catch (_) {
       if (!mounted || currentSeq != _requestSequence) return;
       setState(() {
         _isLoading = false;
+        _isSessionExpired = false;
         _errorMessage =
             'Gagal terhubung ke server. Periksa koneksi atau jalankan backend Django.';
       });
@@ -295,7 +364,7 @@ class _SearchScreenState extends State<SearchScreen> {
     try {
       final updated = await _service.deleteHistory(
         item.id,
-        request: _tryReadCookieRequest(),
+        tokenStore: _tryReadTokenStore(),
       );
       if (!mounted || currentSeq != _historySequence) return;
       setState(() {
@@ -303,15 +372,34 @@ class _SearchScreenState extends State<SearchScreen> {
       });
     } on SearchException catch (e) {
       if (!mounted || currentSeq != _historySequence) return;
-      if (e.statusCode == 401 || e.statusCode == 403) {
+      if (e.statusCode == 401) {
+        await _clearExpiredSession();
+        if (!mounted || currentSeq != _historySequence) return;
         setState(() {
           _history = const [];
           _userCity = null;
+          if (_filter.nearbyOnly) {
+            _filter = _filter.copyWith(nearbyOnly: false);
+          }
         });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              backgroundColor: AppColors.danger,
+              content: Text(e.message),
+              action: SnackBarAction(
+                label: 'Masuk',
+                textColor: AppColors.white,
+                onPressed: () => _openAuthScreen(notice: e.message),
+              ),
+            ),
+          );
+        return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       if (!mounted || currentSeq != _historySequence) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -323,22 +411,41 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _clearAllHistory() async {
     final currentSeq = ++_historySequence;
     try {
-      await _service.clearHistory(request: _tryReadCookieRequest());
+      await _service.clearHistory(tokenStore: _tryReadTokenStore());
       if (!mounted || currentSeq != _historySequence) return;
       setState(() {
         _history = const [];
       });
     } on SearchException catch (e) {
       if (!mounted || currentSeq != _historySequence) return;
-      if (e.statusCode == 401 || e.statusCode == 403) {
+      if (e.statusCode == 401) {
+        await _clearExpiredSession();
+        if (!mounted || currentSeq != _historySequence) return;
         setState(() {
           _history = const [];
           _userCity = null;
+          if (_filter.nearbyOnly) {
+            _filter = _filter.copyWith(nearbyOnly: false);
+          }
         });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              backgroundColor: AppColors.danger,
+              content: Text(e.message),
+              action: SnackBarAction(
+                label: 'Masuk',
+                textColor: AppColors.white,
+                onPressed: () => _openAuthScreen(notice: e.message),
+              ),
+            ),
+          );
+        return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       if (!mounted || currentSeq != _historySequence) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -857,10 +964,14 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                   child: Column(
                     children: [
-                      const Icon(
-                        Icons.wifi_off_rounded,
+                      Icon(
+                        _isSessionExpired
+                            ? Icons.lock_outline_rounded
+                            : Icons.wifi_off_rounded,
                         size: 36,
-                        color: AppColors.danger,
+                        color: _isSessionExpired
+                            ? AppColors.secondary
+                            : AppColors.danger,
                       ),
                       const SizedBox(height: 10),
                       Text(
@@ -872,10 +983,28 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      ElevatedButton(
-                        onPressed: _performSearch,
-                        child: const Text('Coba Lagi'),
-                      ),
+                      if (_isSessionExpired) ...[
+                        ElevatedButton(
+                          onPressed: () =>
+                              _openAuthScreen(notice: _errorMessage),
+                          child: const Text('Masuk / Daftar'),
+                        ),
+                        const SizedBox(height: 6),
+                        TextButton(
+                          onPressed: () {
+                            setState(() {
+                              _isSessionExpired = false;
+                              _errorMessage = null;
+                            });
+                            _performSearch();
+                          },
+                          child: const Text('Lanjut tanpa login'),
+                        ),
+                      ] else
+                        ElevatedButton(
+                          onPressed: _performSearch,
+                          child: const Text('Coba Lagi'),
+                        ),
                     ],
                   ),
                 ),
@@ -934,5 +1063,78 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ),
     ];
+  }
+}
+
+/// Wrapper halaman AuthScreen yang otomatis kembali ke SearchScreen setelah login berhasil.
+class _SearchAuthGate extends StatefulWidget {
+  const _SearchAuthGate({this.notice});
+
+  final String? notice;
+
+  @override
+  State<_SearchAuthGate> createState() => _SearchAuthGateState();
+}
+
+class _SearchAuthGateState extends State<_SearchAuthGate> {
+  bool _popped = false;
+
+  @override
+  Widget build(BuildContext context) {
+    AuthProvider? auth;
+    try {
+      auth = Provider.of<AuthProvider>(context);
+    } catch (_) {
+      auth = null;
+    }
+
+    if (auth != null && auth.isLoggedIn && !_popped) {
+      _popped = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).pop(true);
+      });
+    }
+
+    final notice = widget.notice;
+    return Material(
+      color: AppColors.primary,
+      child: Column(
+        children: [
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 16, 0),
+              child: Row(
+                children: [
+                  const BackButton(color: AppColors.white),
+                  if (notice != null && notice.isNotEmpty)
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.danger,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          notice,
+                          style: const TextStyle(
+                            color: AppColors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const Expanded(child: AuthScreen()),
+        ],
+      ),
+    );
   }
 }
