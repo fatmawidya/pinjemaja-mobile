@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:pbp_django_auth/pbp_django_auth.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_form_screen.dart';
@@ -12,6 +14,11 @@ import 'package:pinjem_aja_mobile/features/item/screens/item_home_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
+import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
+import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
+import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> _sampleSummaryJson({
   String id = '012731fa-3acf-4dfe-a98d-f6b051a700b7',
@@ -78,6 +85,15 @@ final _tinyPng = Uint8List.fromList(const [
   0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
   0x42, 0x60, 0x82,
 ]);
+
+class _StubAuthService extends AuthService {
+  _StubAuthService(this._user) : super(CookieRequest(), TokenStore());
+
+  final Map<String, dynamic>? _user;
+
+  @override
+  Future<Map<String, dynamic>?> status() async => _user;
+}
 
 void main() {
   group('Item models & formatting', () {
@@ -298,6 +314,36 @@ void main() {
 
       expect(items.length, 1);
       expect(capturedAuth, 'Token abc123token');
+      expect(capturedCookie, isNull);
+    });
+
+    test('ItemService memuat dan mengirim token dari TokenStore', () async {
+      SharedPreferences.setMockInitialValues({'api_token': 'stored-token-123'});
+      String? capturedAuth;
+      String? capturedCookie;
+      final client = MockClient((request) async {
+        capturedAuth = request.headers['Authorization'];
+        capturedCookie = request.headers['Cookie'] ?? request.headers['cookie'];
+        return http.Response(
+          jsonEncode({
+            'status': true,
+            'count': 1,
+            'items': [_sampleSummaryJson()],
+          }),
+          200,
+        );
+      });
+
+      final tokens = TokenStore();
+      final service = ItemService(
+        tokens,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+      final items = await service.fetchMyItems();
+
+      expect(items.length, 1);
+      expect(capturedAuth, 'Token stored-token-123');
       expect(capturedCookie, isNull);
     });
   });
@@ -571,6 +617,153 @@ void main() {
 
       expect(deleted, isTrue);
       expect(find.text('Kamu belum punya barang.'), findsOneWidget);
+    });
+
+    testWidgets('ItemDetailScreen memeriksa sesi AuthProvider dan memperbarui tombol bawah', (tester) async {
+      final client = MockClient((request) async {
+        if (request.url.path == '/api/items/item-1/') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'message': 'OK',
+              'item': _sampleDetailJson(id: 'item-1', isOwner: false),
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final service = ItemService(
+        null,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+      final authProvider = AuthProvider(
+        _StubAuthService({'id': 99, 'username': 'della'}),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<TokenStore>(create: (_) => TokenStore()),
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ],
+          child: MaterialApp(
+            home: ItemDetailScreen(itemId: 'item-1', service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(authProvider.isLoggedIn, isTrue);
+      expect(find.text('Ajukan Pinjaman'), findsOneWidget);
+      expect(find.text('Chat Pemilik'), findsOneWidget);
+    });
+
+    testWidgets('ItemDetailScreen saat 401 membersihkan token dan mengarahkan ke login tanpa retry', (tester) async {
+      SharedPreferences.setMockInitialValues({'api_token': 'expired-token'});
+      var callCount = 0;
+      final client = MockClient((request) async {
+        if (request.url.path == '/api/items/item-1/') {
+          callCount++;
+          return http.Response(
+            jsonEncode({'detail': 'Invalid token.'}),
+            401,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final tokens = TokenStore();
+      await tokens.ensureLoaded();
+      final service = ItemService(
+        tokens,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+      final authProvider = AuthProvider(
+        _StubAuthService({'id': 99, 'username': 'della'}),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<TokenStore>.value(value: tokens),
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ],
+          child: MaterialApp(
+            home: ItemDetailScreen(itemId: 'item-1', service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(callCount, 1);
+      expect(tokens.hasToken, isFalse);
+      expect(find.text('Sesi berakhir. Silakan masuk lagi.'), findsOneWidget);
+      expect(find.text('Masuk / Daftar'), findsOneWidget);
+      expect(find.text('Coba Lagi'), findsNothing);
+    });
+
+    testWidgets('ItemFormScreen saat 401 membersihkan token, menampilkan pesan sesi habis, dan membuka AuthScreen', (tester) async {
+      SharedPreferences.setMockInitialValues({'api_token': 'expired-token'});
+      final client = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/api/items/') {
+          return http.Response(
+            jsonEncode({'detail': 'Invalid token.'}),
+            401,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final tokens = TokenStore();
+      await tokens.ensureLoaded();
+      final service = ItemService(
+        tokens,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+      final authProvider = AuthProvider(
+        _StubAuthService(null),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<TokenStore>.value(value: tokens),
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ],
+          child: MaterialApp(
+            home: ItemFormScreen(service: service),
+          ),
+        ),
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('item_name_field')),
+        'Tenda Baru',
+      );
+      await tester.enterText(
+        find.byKey(const Key('item_price_field')),
+        '75000',
+      );
+      await tester.enterText(
+        find.byKey(const Key('item_description_field')),
+        'Tenda 4 orang',
+      );
+      await tester.dragUntilVisible(
+        find.widgetWithText(ElevatedButton, 'Simpan Barang'),
+        find.byType(SingleChildScrollView),
+        const Offset(0, -150),
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan Barang'));
+      await tester.pumpAndSettle();
+
+      expect(tokens.hasToken, isFalse);
+      expect(find.text('Sesi berakhir. Silakan masuk lagi.'), findsOneWidget);
+      expect(find.byType(AuthScreen), findsOneWidget);
     });
   });
 }
