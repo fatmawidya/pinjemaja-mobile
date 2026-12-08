@@ -4,6 +4,7 @@ import 'package:pinjem_aja_mobile/features/chat/models/chat_models.dart';
 import 'package:pinjem_aja_mobile/features/chat/widgets/message_bubble.dart';
 
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,95 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    SharedPreferences.setMockInitialValues({'api_token': 'test-token'});
+  });
+  test('every chat endpoint uses the token header without a cookie', () async {
+    final tokens = TokenStore();
+    await tokens.save('chat-access-token');
+    final requests = <http.Request>[];
+    final service = ChatService(
+      tokens,
+      client: MockClient((request) async {
+        requests.add(request);
+        expect(request.headers['Authorization'], 'Token chat-access-token');
+        expect(request.headers.containsKey('cookie'), isFalse);
+        return _response({
+          'conversations': [],
+          'messages': [],
+          'conversation': {
+            'id': 1,
+            'other_username': 'pemilik',
+            'last_activity_at': '2026-12-08T08:00:00Z',
+            'unread_count': 0,
+          },
+          'chat_message': {
+            'id': 2,
+            'sender': 1,
+            'text': 'Halo',
+            'created_at': '2026-12-08T08:00:00Z',
+            'deleted_for_everyone': false,
+          },
+          'message_id': 2,
+        });
+      }),
+    );
+    addTearDown(service.close);
+    await service.inbox();
+    await service.start('item-id');
+    await service.startForUser(17);
+    await service.messages(1);
+    await service.send(1, 'Halo');
+    await service.edit(2, 'Halo baru');
+    await service.delete(2);
+    await service.hide(2);
+    expect(requests.length, 8);
+  });
+
+  test('401 clears the token and quiet polling stops until sign-in', () async {
+    final tokens = TokenStore();
+    var requests = 0;
+    final inbox = ChatInboxProvider(
+      ChatService(
+        tokens,
+        client: MockClient((_) async {
+          requests++;
+          return http.Response('', 401);
+        }),
+      ),
+    );
+    addTearDown(inbox.dispose);
+    await inbox.load();
+    expect(inbox.sessionExpired, isTrue);
+    expect(tokens.hasToken, isFalse);
+    await inbox.load(quiet: true);
+    await inbox.load();
+    expect(requests, 1);
+    expect(inbox.sessionExpired, isTrue);
+  });
+
+  test('a late 401 preserves a new account token', () async {
+    final tokens = TokenStore();
+    await tokens.save('previous-account-token');
+    final entered = Completer<void>();
+    final response = Completer<http.Response>();
+    final service = ChatService(
+      tokens,
+      client: MockClient((_) async {
+        entered.complete();
+        return response.future;
+      }),
+    );
+    addTearDown(service.close);
+    final pending = service.inbox();
+    await entered.future;
+    await tokens.save('new-account-token');
+    final failure = expectLater(pending, throwsA(isA<ChatSessionExpired>()));
+    response.complete(http.Response('', 401));
+    await failure;
+    expect(tokens.authHeaders['Authorization'], 'Token new-account-token');
+  });
+
   testWidgets(
     'message starts left and footer orders edited, time, and menu on the right',
     (tester) async {
@@ -177,7 +267,7 @@ void main() {
     () async {
       final inbox = ChatInboxProvider(
         ChatService(
-          () async => {},
+          TokenStore(),
           client: MockClient(
             (_) async => _response({
               'conversations': [
@@ -217,7 +307,7 @@ void main() {
     var failSend = true;
     final thread = ChatThreadProvider(
       ChatService(
-        () async => {},
+        TokenStore(),
         client: MockClient((request) async {
           if (request.url.path.contains('/start/')) {
             return _response({
@@ -282,9 +372,10 @@ void main() {
       _response({'message': 'Akses ditolak.'}, code: 403),
       _response({'conversations': []}),
     ];
+    final tokens = TokenStore();
     final inbox = ChatInboxProvider(
       ChatService(
-        () async => {},
+        tokens,
         baseUrl: 'https://chat.example',
         client: MockClient((_) async => responses.removeAt(0)),
       ),
@@ -293,6 +384,7 @@ void main() {
 
     await inbox.load();
     expect(inbox.sessionExpired, isTrue);
+    await tokens.save('renewed-token');
     await inbox.load();
     expect(inbox.sessionExpired, isFalse);
     expect(inbox.error, 'Akses ditolak.');
@@ -303,9 +395,10 @@ void main() {
 
   test('stops polling after an expired write until a manual reload', () async {
     final requests = <String>[];
+    final tokens = TokenStore();
     final thread = ChatThreadProvider(
       ChatService(
-        () async => {},
+        tokens,
         baseUrl: 'https://chat.example',
         client: MockClient((request) async {
           requests.add(request.method);
@@ -335,6 +428,7 @@ void main() {
     expect(thread.sessionExpired, isTrue);
     await thread.load(quiet: true);
     expect(requests, ['POST', 'GET', 'POST']);
+    await tokens.save('renewed-token');
     await thread.load();
     expect(requests, ['POST', 'GET', 'POST', 'GET']);
     expect(thread.sessionExpired, isFalse);
@@ -400,12 +494,13 @@ void main() {
   test('starts a general room using the profile user ID', () async {
     final calls = <String>[];
     final service = ChatService(
-      () async => {'cookie': 'sessionid=test'},
+      TokenStore(),
       baseUrl: 'https://chat.example',
       client: MockClient((request) async {
         calls.add('${request.method} ${request.url.path}');
         if (request.method == 'POST') {
-          expect(request.headers['cookie'], 'sessionid=test');
+          expect(request.headers['Authorization'], 'Token test-token');
+          expect(request.headers.containsKey('cookie'), isFalse);
           return _response({
             'conversation_id': 28,
             'conversation': {
@@ -436,11 +531,12 @@ void main() {
   test('retains the existing thread on a failed edit', () async {
     final calls = <String>[];
     final service = ChatService(
-      () async => {'cookie': 'sessionid=test'},
+      TokenStore(),
       baseUrl: 'https://chat.example',
       client: MockClient((request) async {
         calls.add('${request.method} ${request.url.path}');
-        expect(request.headers['cookie'], 'sessionid=test');
+        expect(request.headers['Authorization'], 'Token test-token');
+        expect(request.headers.containsKey('cookie'), isFalse);
         if (request.url.path.endsWith('/start/item-id/')) {
           return _response({
             'conversation': {
