@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_list_screen.dart';
+import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_tab_screen.dart';
 import 'package:pinjem_aja_mobile/features/search/screens/search_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/profile_screen.dart';
 import 'package:pinjem_aja_mobile/features/chat/screens/chat_screen.dart';
@@ -27,7 +27,7 @@ class _MyHomePageState extends State<MyHomePage> {
   late final List<Widget> _pages = [
     ItemHomeScreen(onSearchTap: () => setState(() => _index = 1)),
     const SearchScreen(title: 'Search', icon: Icons.search),
-    const TransactionListScreen(title: 'Transaction', icon: Icons.swap_horiz),
+    TransactionTabScreen(onLoginTap: () => setState(() => _index = 4)),
     const ChatScreen(title: 'Chat', icon: Icons.chat_bubble_outline),
     const ProfileScreen(title: 'Profile', icon: Icons.person_outline),
   ];

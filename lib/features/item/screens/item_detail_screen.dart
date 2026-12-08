@@ -10,7 +10,9 @@ import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_dialogs.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/public_profile_screen.dart';
+import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_form_screen.dart';
 import 'package:pinjem_aja_mobile/main.dart';
+import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_form_screen.dart';
 
 class ItemDetailScreen extends StatefulWidget {
   const ItemDetailScreen({
@@ -552,16 +554,28 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                       Expanded(
                         child: ElevatedButton(
                           onPressed: item.isAvailable
-                              ? () {
-                                  ScaffoldMessenger.of(context)
-                                    ..hideCurrentSnackBar()
-                                    ..showSnackBar(
+                              ? () async {
+                                  final created = await Navigator.push<bool>(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => TransactionFormScreen(
+                                        itemId: item.id,
+                                        itemNama: item.name,
+                                        itemHarga: item.price.toString(), // Pastikan tipe data sesuai
+                                        itemImageUrl: item.images.isNotEmpty ? item.images.first.url : null,
+                                      ),
+                                    ),
+                                  );
+
+                                  // Jika berhasil dibuat, refresh halaman detail
+                                  if (created == true && mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
-                                        content: Text(
-                                          'Fitur Ajukan Pinjaman terhubung dengan modul Transaksi.',
-                                        ),
+                                        content: Text('Permintaan peminjaman berhasil diajukan.'),
                                       ),
                                     );
+                                    _load();
+                                  }
                                 }
                               : null,
                           style: ElevatedButton.styleFrom(
