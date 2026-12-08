@@ -17,6 +17,7 @@ import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/screens/auth_screen.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/auth_service.dart';
+import 'package:pinjem_aja_mobile/features/profile/services/profile_cache.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -93,6 +94,11 @@ class _StubAuthService extends AuthService {
 
   @override
   Future<Map<String, dynamic>?> status() async => _user;
+}
+
+class _NoopProfileCache extends ProfileCache {
+  @override
+  Future<void> clearAll() async {}
 }
 
 void main() {
@@ -704,6 +710,70 @@ void main() {
       expect(find.text('Sesi berakhir. Silakan masuk lagi.'), findsOneWidget);
       expect(find.text('Masuk / Daftar'), findsOneWidget);
       expect(find.text('Coba Lagi'), findsNothing);
+    });
+
+    testWidgets('ItemFormScreen saat 401 membersihkan token, menampilkan pesan sesi habis, dan membuka AuthScreen', (tester) async {
+      SharedPreferences.setMockInitialValues({'api_token': 'expired-token'});
+      var callCount = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/api/items/') {
+          callCount++;
+          return http.Response(
+            jsonEncode({'detail': 'Invalid token.'}),
+            401,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final tokens = TokenStore();
+      await tokens.ensureLoaded();
+      final service = ItemService(
+        tokens,
+        httpClient: client,
+        baseUrl: 'http://localhost:8000',
+      );
+      final authProvider = AuthProvider(
+        _StubAuthService(null),
+        cache: _NoopProfileCache(),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<TokenStore>.value(value: tokens),
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ],
+          child: MaterialApp(
+            home: ItemFormScreen(service: service),
+          ),
+        ),
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('item_name_field')),
+        'Tenda Baru',
+      );
+      await tester.enterText(
+        find.byKey(const Key('item_price_field')),
+        '75000',
+      );
+      await tester.enterText(
+        find.byKey(const Key('item_description_field')),
+        'Tenda 4 orang',
+      );
+      await tester.dragUntilVisible(
+        find.widgetWithText(ElevatedButton, 'Simpan Barang'),
+        find.byType(SingleChildScrollView),
+        const Offset(0, -150),
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan Barang'));
+      await tester.pumpAndSettle();
+
+      expect(callCount, 1);
+      expect(tokens.hasToken, isFalse);
+      expect(find.text('Sesi berakhir. Silakan masuk lagi.'), findsOneWidget);
+      expect(find.byType(AuthScreen), findsOneWidget);
     });
   });
 }
