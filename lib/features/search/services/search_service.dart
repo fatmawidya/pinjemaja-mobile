@@ -1,9 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:http/http.dart' as http;
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/config/api_config.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 
 import '../models/search_filter.dart';
 import '../models/search_history.dart';
@@ -53,10 +52,12 @@ class SearchFilterOptions {
 }
 
 class SearchService {
+  final TokenStore? tokenStore;
   final String? _customBaseUrl;
   final http.Client? httpClient;
 
   SearchService({
+    this.tokenStore,
     String? baseUrl,
     this.httpClient,
   }) : _customBaseUrl = baseUrl;
@@ -85,34 +86,30 @@ class SearchService {
     return '$baseUrl$normalizedPath';
   }
 
-  /// Muat cookie sesi yang tersimpan (cold start) sebelum mengirim request HTTP.
-  Future<Map<String, String>> _buildHeaders(CookieRequest? request) async {
+  /// Muat token dari TokenStore lalu sisipkan header Authorization bila tersedia.
+  Future<Map<String, String>> _buildHeaders(TokenStore? tokenStore) async {
+    final store = tokenStore ?? this.tokenStore;
     final headers = <String, String>{'Accept': 'application/json'};
-    if (request != null) {
-      await request.init();
-      headers.addAll(request.headers);
-      headers.removeWhere((k, _) => k.toLowerCase() == 'content-type');
-      if (kIsWeb) {
-        // Browser melarang set header Cookie manual pada fetch/XHR; sesi dikirim via withCredentials.
-        headers.removeWhere((k, _) => k.toLowerCase() == 'cookie');
-      }
+    if (store != null) {
+      await store.ensureLoaded();
+      headers.addAll(store.authHeaders);
     }
     return headers;
   }
 
   Future<Map<String, dynamic>> _getJson(
     Uri uri, {
-    CookieRequest? request,
+    TokenStore? tokenStore,
   }) async {
-    final headers = await _buildHeaders(request);
+    final headers = await _buildHeaders(tokenStore);
     return _sendHttp((client) => client.get(uri, headers: headers));
   }
 
   Future<Map<String, dynamic>> _deleteJson(
     Uri uri, {
-    CookieRequest? request,
+    TokenStore? tokenStore,
   }) async {
-    final headers = await _buildHeaders(request);
+    final headers = await _buildHeaders(tokenStore);
     return _sendHttp(
       (client) => client.delete(uri, headers: headers),
       allowEmptyBody: true,
@@ -125,15 +122,9 @@ class SearchService {
   }) async {
     final client = httpClient ?? http.Client();
     final shouldClose = httpClient == null;
-    if (kIsWeb && httpClient == null) {
-      try {
-        (client as dynamic).withCredentials = true;
-      } catch (e) {
-        debugPrint('SearchService: gagal mengatur withCredentials di web: $e');
-      }
-    }
     try {
-      final response = await action(client);
+      final response =
+          await action(client).timeout(const Duration(seconds: 15));
       return _decodeHttpResponse(response, allowEmptyBody: allowEmptyBody);
     } on SearchException {
       rethrow;
@@ -164,14 +155,21 @@ class SearchService {
       }
     }
 
-    if (response.statusCode == 401 || response.statusCode == 403) {
+    if (response.statusCode == 401) {
+      throw const SearchException(
+        'Sesi berakhir. Silakan masuk lagi.',
+        statusCode: 401,
+      );
+    }
+
+    if (response.statusCode == 403) {
       final rawMessage =
           (body['message'] ?? body['detail'] ?? '').toString().trim();
       throw SearchException(
         rawMessage.isNotEmpty
             ? rawMessage
-            : 'Sesi berakhir. Silakan masuk kembali.',
-        statusCode: response.statusCode,
+            : 'Kamu tidak punya izin untuk aksi ini.',
+        statusCode: 403,
       );
     }
 
@@ -221,10 +219,10 @@ class SearchService {
 
   Future<SearchResult> searchItems(
     SearchFilter filter, {
-    CookieRequest? request,
+    TokenStore? tokenStore,
   }) async {
     final uri = _buildUri('/api/search/', filter.toQueryParameters());
-    final data = await _getJson(uri, request: request);
+    final data = await _getJson(uri, tokenStore: tokenStore);
 
     final rawItems = (data['items'] as List?) ?? const [];
     final items = rawItems
@@ -256,10 +254,10 @@ class SearchService {
   }
 
   Future<SearchFilterOptions> fetchFilterOptions({
-    CookieRequest? request,
+    TokenStore? tokenStore,
   }) async {
     final uri = _buildUri('/api/search/locations/');
-    final data = await _getJson(uri, request: request);
+    final data = await _getJson(uri, tokenStore: tokenStore);
 
     final locations = ((data['locations'] as List?) ?? const [])
         .map((e) => e.toString())
@@ -291,10 +289,10 @@ class SearchService {
   }
 
   Future<List<SearchHistoryItem>> fetchHistory({
-    CookieRequest? request,
+    TokenStore? tokenStore,
   }) async {
     final uri = _buildUri('/api/search/history/');
-    final data = await _getJson(uri, request: request);
+    final data = await _getJson(uri, tokenStore: tokenStore);
     final rawHistory = (data['history'] as List?) ?? const [];
     return rawHistory
         .whereType<Map>()
@@ -304,10 +302,10 @@ class SearchService {
 
   Future<List<SearchHistoryItem>> deleteHistory(
     int historyId, {
-    CookieRequest? request,
+    TokenStore? tokenStore,
   }) async {
     final uri = _buildUri('/api/search/history/$historyId/');
-    final data = await _deleteJson(uri, request: request);
+    final data = await _deleteJson(uri, tokenStore: tokenStore);
     final rawHistory = (data['history'] as List?) ?? const [];
     return rawHistory
         .whereType<Map>()
@@ -316,9 +314,9 @@ class SearchService {
   }
 
   Future<void> clearHistory({
-    CookieRequest? request,
+    TokenStore? tokenStore,
   }) async {
     final uri = _buildUri('/api/search/history/clear/');
-    await _deleteJson(uri, request: request);
+    await _deleteJson(uri, tokenStore: tokenStore);
   }
 }
