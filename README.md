@@ -74,12 +74,12 @@ Pinjem Aja adalah platform berbasis komunitas yang memungkinkan pengguna meminja
 3. Aplikasi Flutter memanggil endpoint tersebut secara asinkron lewat HTTP (`http` dan `pbp_django_auth`), dengan alamat dasar yang diatur di `lib/config/api_config.dart`.
 4. Respons JSON diubah menjadi objek Dart (model) di `lib/features/<modul>/models/`, lalu ditampilkan di halaman Flutter.
 5. Untuk aksi tambah, ubah, dan hapus data, Flutter mengirim request ke endpoint yang sesuai. Perubahan langsung tersimpan di database Django, sehingga data di aplikasi mobile dan situs web selalu sama.
-6. Endpoint yang butuh login (misalnya tambah barang, transaksi, profil pribadi, riwayat pencarian, dan chat) memakai autentikasi sesi Django lewat `pbp_django_auth`.
+6. Endpoint yang butuh login (misalnya tambah barang, transaksi, profil pribadi, riwayat pencarian, dan chat) memakai header Authorization dari TokenStore.authHeaders. Login dan registrasi melalui AuthService.
 
 ## Konvensi API (untuk semua modul)
 
 - **Format respons JSON seragam:** `{"status": true/false, "message": "...", ...}`. Kalau validasi gagal, tambahkan `"errors": {"field": ["pesan"]}` dengan status HTTP 400.
-- **Autentikasi:** session cookie Django. CSRF dinonaktifkan khusus untuk jalur API (`CsrfExemptSessionAuthentication`) karena klien adalah aplikasi mobile, jadi Flutter tidak perlu mengirim CSRF token.
+- **Autentikasi:** token DRF melalui header Authorization: Token <token> dari TokenStore.authHeaders. Login dan registrasi memakai AuthService.
 - **Default endpoint privat:** semua view DRF butuh login. Endpoint yang harus bisa diakses tanpa login (misalnya daftar barang) wajib diberi `@permission_classes([AllowAny])`.
 - **Data privat:** jangan kirim alamat detail dan data pembayaran di endpoint publik.
 - **Prefix:** tiap modul memakai `/api/<nama-modul>/`.
@@ -147,7 +147,8 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 
 Semua request chat memakai header Authorization dari TokenStore.authHeaders.
 Login dan registrasi tetap melalui AuthService/AuthScreen. Respons 401 menghapus
-token yang kedaluwarsa, menghentikan polling, dan menampilkan opsi Masuk lagi.
+token yang kedaluwarsa, menghentikan polling, menyinkronkan AuthProvider.checkSession(),
+dan membuka AuthScreen. Pembatalan login tetap menyediakan opsi Masuk lagi.
 Respons chat memakai status dan message dengan payload tingkat atas conversations,
 conversation/conversation_id, messages, chat_message, atau message_id sesuai
 endpoint. Payload ini tidak dibungkus dalam field data.
@@ -215,4 +216,4 @@ Atur alamat server di `lib/config/api_config.dart`. Untuk emulator Android yang 
 ## Keterbatasan yang Diketahui
 
 - CSRF dinonaktifkan di jalur API, dan CORS hanya mengizinkan origin `localhost` untuk keperluan development (Flutter Web di Chrome).
-- Autentikasi memakai session cookie, bukan token.
+- Login diperlukan untuk mengakses endpoint privat melalui token DRF.
