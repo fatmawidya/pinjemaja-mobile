@@ -112,12 +112,25 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   // =========================================================
 
   Future<void> _pickDate({required bool isMulai}) async {
-    final initial = isMulai ? _tanggalMulai : _tanggalSelesai;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final firstDate = DateUtils.dateOnly(isMulai ? today : _tanggalMulai);
+    final maxDate = DateUtils.dateOnly(
+      DateTime.now().add(const Duration(days: 365)),
+    );
+    final lastDate = maxDate.isBefore(firstDate) ? firstDate : maxDate;
+    final selectedDate = DateUtils.dateOnly(
+      isMulai ? _tanggalMulai : _tanggalSelesai,
+    );
+    final initialDate = selectedDate.isBefore(firstDate)
+        ? firstDate
+        : selectedDate.isAfter(lastDate)
+            ? lastDate
+            : selectedDate;
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
     if (picked == null) return;
 

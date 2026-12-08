@@ -77,36 +77,41 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
 
   Future<void> _showTolakDialog({required bool isBukti}) async {
     final controller = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text(isBukti ? 'Tolak Bukti Pembayaran' : 'Tolak Permintaan'),
-        content: TextField(
-          controller: controller,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: 'Alasan penolakan wajib diisi',
-            border: OutlineInputBorder(),
+    String? reason;
+    try {
+      reason = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(isBukti ? 'Tolak Bukti Pembayaran' : 'Tolak Permintaan'),
+          content: TextField(
+            controller: controller,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              hintText: 'Alasan penolakan wajib diisi',
+              border: OutlineInputBorder(),
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+              onPressed: () {
+                final value = controller.text.trim();
+                if (value.isNotEmpty) Navigator.pop(dialogContext, value);
+              },
+              child: const Text('Tolak'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () {
-              if (controller.text.trim().isEmpty) return;
-              Navigator.pop(context, true);
-            },
-            child: const Text('Tolak'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && controller.text.trim().isNotEmpty) {
-      await _handleAksi('tolak', alasan: controller.text.trim());
+      );
+    } finally {
+      controller.dispose();
+    }
+    if (reason != null && reason.isNotEmpty) {
+      await _handleAksi('tolak', alasan: reason);
     }
   }
 
