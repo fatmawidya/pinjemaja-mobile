@@ -10,6 +10,7 @@ import 'package:pinjem_aja_mobile/features/profile/providers/auth_provider.dart'
 import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/profile_service.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/region_service.dart';
+import 'package:pinjem_aja_mobile/features/profile/widgets/profile_avatar.dart';
 import 'package:pinjem_aja_mobile/features/profile/widgets/region_dropdowns.dart';
 import 'package:pinjem_aja_mobile/main.dart' show AppColors;
 
@@ -397,20 +398,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               children: [
                 // avatar
                 Center(
-                  child: CircleAvatar(
-                    radius: 44,
-                    backgroundColor: AppColors.primary,
-                    backgroundImage: avatarImage,
-                    child: avatarImage == null
-                        ? Text(
-                            _initial.username.isEmpty
-                                ? '?'
-                                : _initial.username[0].toUpperCase(),
-                            style: const TextStyle(
-                                fontSize: 32,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.white))
-                        : null,
+                  child: Hero(
+                    tag: myAvatarHeroTag,
+                    child: CircleAvatar(
+                      radius: 44,
+                      backgroundColor: AppColors.primary,
+                      backgroundImage: avatarImage,
+                      child: avatarImage == null
+                          ? Text(
+                              _initial.username.isEmpty
+                                  ? '?'
+                                  : _initial.username[0].toUpperCase(),
+                              style: const TextStyle(
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.white))
+                          : null,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
