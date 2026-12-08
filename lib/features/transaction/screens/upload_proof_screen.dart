@@ -35,6 +35,15 @@ class _UploadProofScreenState extends State<UploadProofScreen> {
     );
     if (file == null) return;
 
+    final extension = file.name.split('.').last.toLowerCase();
+    if (!const {'jpg', 'jpeg', 'png'}.contains(extension)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Format bukti pembayaran harus JPG, JPEG, atau PNG.')),
+      );
+      return;
+    }
+
     // Cek ukuran SEBELUM readAsBytes (hindari OOM)
     final size = await file.length();
     if (size > _maxSize) {
@@ -64,7 +73,8 @@ class _UploadProofScreenState extends State<UploadProofScreen> {
     setState(() => _isUploading = true);
     try {
       final bytes = _pickedBytes ?? await _pickedFile!.readAsBytes();
-      final mime = _pickedFile!.mimeType ?? _mimeFromName(_pickedFile!.name);
+      final extension = _pickedFile!.name.split('.').last.toLowerCase();
+      final mime = extension == 'png' ? 'image/png' : 'image/jpeg';
 
       await api.uploadBukti(
         widget.transaksiId,
@@ -91,18 +101,6 @@ class _UploadProofScreenState extends State<UploadProofScreen> {
     } finally {
       if (mounted) setState(() => _isUploading = false);
     }
-  }
-
-  String _mimeFromName(String filename) {
-    final extension = filename.split('.').last.toLowerCase();
-    return switch (extension) {
-      'png' => 'image/png',
-      'webp' => 'image/webp',
-      'gif' => 'image/gif',
-      'bmp' => 'image/bmp',
-      'jpg' || 'jpeg' => 'image/jpeg',
-      _ => 'image/jpeg',
-    };
   }
 
   // =========================================================
@@ -154,7 +152,7 @@ class _UploadProofScreenState extends State<UploadProofScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Maksimal 5MB',
+              'JPG/JPEG/PNG · Maksimal 5MB',
               style: TextStyle(color: Colors.grey[500], fontSize: 12),
             ),
           ],
