@@ -1,3 +1,5 @@
+import 'package:pinjem_aja_mobile/features/chat/screens/chat_sign_in.dart';
+import 'package:pinjem_aja_mobile/features/profile/services/profile_cache.dart';
 import 'package:pinjem_aja_mobile/features/chat/widgets/chat_item_card.dart';
 import 'package:pinjem_aja_mobile/features/chat/widgets/message_delete_dialog.dart';
 import 'package:pinjem_aja_mobile/features/chat/models/chat_models.dart';
@@ -30,6 +32,40 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({'api_token': 'test-token'});
   });
+  testWidgets('expired chat checks auth and opens a single login screen', (
+    tester,
+  ) async {
+    final tokens = TokenStore();
+    await tokens.clear();
+    final service = _ExpiredAuthService(tokens);
+    final auth = AuthProvider(service, cache: _EmptyProfileCache())
+      ..user = {'id': 1, 'username': 'demo'}
+      ..status = AuthStatus.loggedIn;
+    final inbox = ChatInboxProvider(ChatService(tokens))..sessionExpired = true;
+    addTearDown(auth.dispose);
+    addTearDown(inbox.dispose);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<TokenStore>.value(value: tokens),
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<ChatInboxProvider>.value(value: inbox),
+        ],
+        child: const MaterialApp(
+          home: ChatSessionListener(child: Scaffold(body: Text('Chat'))),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(service.checks, 1);
+    expect(auth.status, AuthStatus.loggedOut);
+    expect(find.byType(AuthScreen), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(AuthScreen), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+  });
+
   test('every chat endpoint uses the token header without a cookie', () async {
     final tokens = TokenStore();
     await tokens.save('chat-access-token');
@@ -654,3 +690,18 @@ http.Response _response(Map<String, dynamic> data, {int code = 200}) =>
       code,
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
+
+class _ExpiredAuthService extends AuthService {
+  _ExpiredAuthService(TokenStore tokens) : super(CookieRequest(), tokens);
+  int checks = 0;
+  @override
+  Future<Map<String, dynamic>?> status() async {
+    checks++;
+    return null;
+  }
+}
+
+class _EmptyProfileCache extends ProfileCache {
+  @override
+  Future<void> clearAll() async {}
+}
