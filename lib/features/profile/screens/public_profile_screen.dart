@@ -272,6 +272,7 @@ class _ItemsSectionState extends State<_ItemsSection> {
   @override
   void initState() {
     super.initState();
+
     final tokens = context.read<TokenStore>();
     _service = ItemService(
       null,
@@ -280,6 +281,7 @@ class _ItemsSectionState extends State<_ItemsSection> {
         return tokens.authHeaders['Authorization'];
       },
     );
+
     _load();
   }
 

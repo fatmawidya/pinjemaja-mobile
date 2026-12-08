@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
+import 'package:pinjem_aja_mobile/features/item/services/item_auth_helper.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_dialogs.dart';
 import 'package:pinjem_aja_mobile/features/profile/providers/profile_provider.dart';
@@ -31,10 +31,11 @@ class ItemFormScreen extends StatefulWidget {
 
 class _ItemFormScreenState extends State<ItemFormScreen> {
   final _formKey = GlobalKey<FormState>();
+  final ScrollController _scrollController = ScrollController();
   late final TextEditingController _nameController;
   late final TextEditingController _priceController;
   late final TextEditingController _descriptionController;
-  late String _category;
+  String? _category;
   late String _condition;
   late List<ItemImageModel> _existingImages;
   final List<ItemImageUpload> _newImages = [];
@@ -56,26 +57,27 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     );
     _descriptionController =
         TextEditingController(text: item?.description ?? '');
-    _category = item?.category ?? itemCategories.first.code;
-    _condition = item?.condition ?? 'baik';
+    final itemCategory = item?.category;
+    _category = itemCategory != null &&
+            itemCategories.any((c) => c.code == itemCategory)
+        ? itemCategory
+        : null;
+    final itemCondition = item?.condition;
+    _condition = itemCondition != null &&
+            itemConditions.any((c) => c.code == itemCondition)
+        ? itemCondition
+        : 'baik';
     _existingImages = List<ItemImageModel>.from(item?.images ?? const []);
-    _service = widget.service ?? ItemService(_tryReadCookieRequest());
+    _service = resolveItemService(context, widget.service);
   }
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _nameController.dispose();
     _priceController.dispose();
     _descriptionController.dispose();
     super.dispose();
-  }
-
-  CookieRequest? _tryReadCookieRequest() {
-    try {
-      return Provider.of<CookieRequest>(context, listen: false);
-    } catch (_) {
-      return null;
-    }
   }
 
   String _resolveLocationLabel() {
@@ -210,6 +212,10 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
         ..showSnackBar(SnackBar(content: Text(msg)));
     } on ItemApiException catch (e) {
       if (!mounted) return;
+      if (e.statusCode == 401) {
+        await handleItemUnauthorized(context, message: e.message);
+        return;
+      }
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -225,7 +231,23 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       _serverErrors = {};
       _imageError = null;
     });
-    if (!_formKey.currentState!.validate()) return;
+    final photoMissing = _existingImages.length + _newImages.length == 0;
+    final formValid = _formKey.currentState!.validate();
+    if (photoMissing) {
+      setState(() {
+        _imageError = 'Foto barang wajib diunggah (minimal 1 foto).';
+      });
+    }
+    if (!formValid || photoMissing) {
+      if (photoMissing && _scrollController.hasClients) {
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+      return;
+    }
     FocusScope.of(context).unfocus();
 
     setState(() => _submitting = true);
@@ -239,7 +261,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
               widget.item!.id,
               name: name,
               description: desc,
-              category: _category,
+              category: _category!,
               price: price,
               condition: _condition,
               newImages: _newImages,
@@ -247,7 +269,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
           : await _service.createItem(
               name: name,
               description: desc,
-              category: _category,
+              category: _category!,
               price: price,
               condition: _condition,
               images: _newImages,
@@ -269,6 +291,10 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     } on ItemApiException catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
+      if (e.statusCode == 401) {
+        await handleItemUnauthorized(context, message: e.message);
+        return;
+      }
       if (e.code == 'payment_info_required') {
         await showPaymentRequiredDialog(context, e.message);
         return;
@@ -302,6 +328,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
           title: const Text('Tambah / Edit Barang'),
         ),
         body: SingleChildScrollView(
+          controller: _scrollController,
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           child: Form(
             key: _formKey,
@@ -310,7 +337,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
               children: [
                 _buildPhotoSection(),
                 const SizedBox(height: 18),
-                _buildFieldLabel('Nama Barang'),
+                _buildFieldLabel('Nama Barang', isRequired: true),
                 const SizedBox(height: 6),
                 _buildTextField(
                   fieldKey: const Key('item_name_field'),
@@ -332,14 +359,26 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildFieldLabel('Kategori'),
+                          _buildFieldLabel('Kategori', isRequired: true),
                           const SizedBox(height: 6),
                           DropdownButtonFormField<String>(
+                            key: const Key('item_category_field'),
                             initialValue: _category,
                             isExpanded: true,
+                            hint: const Text(
+                              'Pilih kategori',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppColors.muted,
+                              ),
+                            ),
                             decoration: _inputDecoration(
                               _serverError('category'),
                             ),
+                            validator: (v) {
+                              if (v == null) return 'Kategori wajib dipilih.';
+                              return _serverError('category');
+                            },
                             items: itemCategories
                                 .map((c) => DropdownMenuItem(
                                       value: c.code,
@@ -405,7 +444,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildFieldLabel('Harga / Hari (Rp)'),
+                          _buildFieldLabel('Harga / Hari (Rp)', isRequired: true),
                           const SizedBox(height: 6),
                           _buildTextField(
                             fieldKey: const Key('item_price_field'),
@@ -455,7 +494,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                 const SizedBox(height: 6),
                 _buildReadOnlyBox(_resolveLocationLabel()),
                 const SizedBox(height: 14),
-                _buildFieldLabel('Deskripsi Barang'),
+                _buildFieldLabel('Deskripsi Barang', isRequired: true),
                 const SizedBox(height: 6),
                 _buildTextField(
                   fieldKey: const Key('item_description_field'),
@@ -539,9 +578,18 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     );
   }
 
-  Widget _buildFieldLabel(String text) {
-    return Text(
-      text,
+  Widget _buildFieldLabel(String text, {bool isRequired = false}) {
+    return Text.rich(
+      TextSpan(
+        text: text,
+        children: [
+          if (isRequired)
+            const TextSpan(
+              text: ' *',
+              style: TextStyle(color: AppColors.danger),
+            ),
+        ],
+      ),
       style: const TextStyle(
         fontSize: 12.5,
         fontWeight: FontWeight.w600,
@@ -575,7 +623,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
     final total = _existingImages.length + _newImages.length;
     return CustomPaint(
       painter: _DashedRRectPainter(
-        color: AppColors.border,
+        color: _imageError != null ? AppColors.danger : AppColors.border,
         radius: 14,
       ),
       child: Container(
@@ -610,7 +658,7 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Maks. $maxItemImages foto (5 MB/foto). Foto pertama jadi sampul.',
+                      'Wajib minimal 1 foto. Maks. $maxItemImages foto (5 MB/foto). Foto pertama jadi sampul.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontSize: 11,

@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
-import 'package:pbp_django_auth/pbp_django_auth.dart';
 import 'package:pinjem_aja_mobile/config/api_config.dart';
 import 'package:pinjem_aja_mobile/core/services/api_exception.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 
 class ItemApiException extends ApiException {
@@ -22,14 +21,14 @@ class ItemApiException extends ApiException {
 
 class ItemService {
   ItemService(
-    this._request, {
+    this._tokens, {
     this.httpClient,
     String? baseUrl,
     this.authToken,
     this.tokenProvider,
   }) : _customBaseUrl = baseUrl;
 
-  final CookieRequest? _request;
+  final TokenStore? _tokens;
   final http.Client? httpClient;
   final String? _customBaseUrl;
   final String? authToken;
@@ -207,14 +206,10 @@ class ItemService {
       h['Authorization'] =
           rawToken.contains(' ') ? rawToken : 'Token $rawToken';
     } else {
-      final req = _request;
-      if (req != null) {
-        await req.init();
-        h.addAll(req.headers);
-        h.removeWhere((k, _) => k.toLowerCase() == 'content-type');
-        if (kIsWeb) {
-          h.removeWhere((k, _) => k.toLowerCase() == 'cookie');
-        }
+      final tokens = _tokens;
+      if (tokens != null) {
+        await tokens.ensureLoaded();
+        h.addAll(tokens.authHeaders);
       }
     }
 
@@ -262,7 +257,7 @@ class ItemService {
 
     if (statusCode == 401) {
       throw ItemApiException(
-        rawMessage.isNotEmpty ? rawMessage : 'Sesi berakhir. Silakan masuk lagi.',
+        'Sesi berakhir. Silakan masuk lagi.',
         statusCode: 401,
         code: code,
       );

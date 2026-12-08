@@ -112,6 +112,15 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 | `DELETE` | `/api/items/<uuid:id>/` | Ya | Hapus barang milik sendiri |
 | `DELETE` | `/api/items/<uuid:id>/images/<int:image_id>/` | Ya | Hapus satu foto dari barang milik sendiri |
 
+> **Catatan implementasi modul `item`:**
+> - **Halaman & Widget (`lib/features/item/`):** `ItemHomeScreen` (beranda & kategori), `ItemListScreen` (katalog & filter kategori), `MyItemsScreen` (etalase barang saya dengan aksi Edit/Hapus), `ItemDetailScreen` (carousel foto, detail, info pemilik ke `PublicProfileScreen`, tombol Chat Pemilik & Ajukan Pinjaman), `ItemFormScreen` (tambah/edit barang + upload maks. 5 foto <= 5 MB & validasi client/server), serta `ItemCard`, `ItemStatusBadge`, dan dialog konfirmasi hapus / `payment_info_required`.
+> - **Model & Service:** `ItemSummary`, `ItemDetail`, `ItemImageModel`, `ItemOwner`, `ItemImageUpload` (`models/item.dart`), serta `ItemService` (`services/item_service.dart`) dan `item_auth_helper.dart` untuk autentikasi token (`Authorization: Token <token>` via `TokenStore.authHeaders`) serta penanganan `401` (bersihkan token dan arahkan ke `AuthScreen` tanpa retry).
+> - **Format respons JSON:**
+>   - Endpoint daftar (`GET /api/items/`, `GET /api/items/my/`): mengembalikan `{"status": true, "count": <int>, "items": [...]}` (memakai key `items`, bukan `data`).
+>   - Endpoint detail/tambah/ubah (`GET /api/items/<uuid:id>/`, `POST /api/items/`, `PUT`/`PATCH /api/items/<uuid:id>/`): mengembalikan `{"status": true, "message": "...", "item": {...}}` (memakai key `item`, bukan `data`).
+>   - Endpoint hapus (`DELETE /api/items/<uuid:id>/`, `DELETE /api/items/<uuid:id>/images/<int:image_id>/`): mengembalikan `{"status": true, "message": "..."}`.
+>   - Respons error: `{"status": false, "message": "...", "code": "...", "errors": {...}}` (`code` dan `errors` opsional, misalnya `payment_info_required` atau `item_locked`).
+
 ### 3. Pencarian & Filter (`search` — Joceline)
 | Method | Endpoint | Auth | Status | Keterangan |
 |--------|----------|------|--------|------------|
