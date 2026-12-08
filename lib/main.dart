@@ -1,3 +1,4 @@
+import 'package:pinjem_aja_mobile/features/chat/screens/chat_sign_in.dart';
 import 'package:pinjem_aja_mobile/features/chat/providers/chat_provider.dart';
 import 'package:pinjem_aja_mobile/features/chat/services/chat_service.dart';
 import 'package:flutter/material.dart';
@@ -142,7 +143,7 @@ class MyApp extends StatelessWidget {
             ),
           ),
         ),
-        home: const MyHomePage(),
+        home: const ChatSessionListener(child: MyHomePage()),
       ),
     );
   }

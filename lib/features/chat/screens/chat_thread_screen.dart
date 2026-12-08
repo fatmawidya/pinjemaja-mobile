@@ -116,7 +116,7 @@ class ChatThreadScreen extends StatelessWidget {
         provider.load().then((_) => inbox?.load(quiet: true));
         return provider;
       },
-      child: _Thread(userId: viewerId),
+      child: ChatSessionListener(child: _Thread(userId: viewerId)),
     );
   }
 }
