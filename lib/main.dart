@@ -1,3 +1,5 @@
+import 'package:pinjem_aja_mobile/features/chat/providers/chat_provider.dart';
+import 'package:pinjem_aja_mobile/features/chat/services/chat_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pbp_django_auth/pbp_django_auth.dart';
@@ -46,6 +48,21 @@ class MyApp extends StatelessWidget {
               context.read<TokenStore>(),
             ),
           ),
+        ),
+        ChangeNotifierProxyProvider<AuthProvider, ChatInboxProvider>(
+          create: (context) => ChatInboxProvider(
+            ChatService.session(context.read<CookieRequest>()),
+          ),
+          update: (context, auth, previous) {
+            final inbox =
+                previous ??
+                ChatInboxProvider(
+                  ChatService.session(context.read<CookieRequest>()),
+                );
+            final id = auth.user?['id'];
+            inbox.syncUser(auth.isLoggedIn && id is int ? id : null);
+            return inbox;
+          },
         ),
         ChangeNotifierProxyProvider<AuthProvider, ProfileProvider>(
           create: (context) =>

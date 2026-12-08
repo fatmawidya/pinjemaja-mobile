@@ -12,8 +12,9 @@ String? validateChatMessage(String? value) {
 class ChatConversation {
   const ChatConversation({
     required this.id,
+    this.otherUserId,
+    this.contextItem,
     required this.otherUsername,
-    required this.itemName,
     required this.lastMessage,
     required this.lastActivityAt,
     required this.unreadCount,
@@ -22,8 +23,9 @@ class ChatConversation {
   factory ChatConversation.fromJson(Map<String, dynamic> json) {
     return ChatConversation(
       id: json['id'] as int,
+      otherUserId: json['other_user_id'] as int?,
+      contextItem: ChatItem.fromJson(json['context_item']),
       otherUsername: json['other_username'] as String,
-      itemName: json['item_name'] as String?,
       lastMessage: json['last_message'] as String?,
       lastActivityAt: DateTime.parse(json['last_activity_at'] as String),
       unreadCount: json['unread_count'] as int,
@@ -31,8 +33,9 @@ class ChatConversation {
   }
 
   final int id;
+  final int? otherUserId;
+  final ChatItem? contextItem;
   final String otherUsername;
-  final String? itemName;
   final String? lastMessage;
   final DateTime lastActivityAt;
   final int unreadCount;
@@ -45,6 +48,8 @@ class ChatMessage {
     required this.text,
     required this.createdAt,
     required this.isDeleted,
+    this.editedAt,
+    this.contextItem,
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
@@ -54,6 +59,8 @@ class ChatMessage {
       text: json['text'] as String,
       createdAt: DateTime.parse(json['created_at'] as String),
       isDeleted: json['deleted_for_everyone'] as bool,
+      editedAt: DateTime.tryParse(json['edited_at'] as String? ?? ''),
+      contextItem: ChatItem.fromJson(json['context_item']),
     );
   }
 
@@ -62,4 +69,29 @@ class ChatMessage {
   final String text;
   final DateTime createdAt;
   final bool isDeleted;
+  final DateTime? editedAt;
+  final ChatItem? contextItem;
+}
+
+class ChatItem {
+  const ChatItem({
+    required this.id,
+    required this.name,
+    this.imageUrl,
+    required this.price,
+  });
+  static ChatItem? fromJson(dynamic value) {
+    if (value is! Map || value['id'] == null) return null;
+    return ChatItem(
+      id: value['id'].toString(),
+      name: value['name'] as String,
+      imageUrl: value['image_url'] as String?,
+      price: (value['price'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final String id;
+  final String name;
+  final String? imageUrl;
+  final int price;
 }

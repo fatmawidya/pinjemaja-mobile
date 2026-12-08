@@ -64,8 +64,17 @@ class ChatService {
     return _decode(() => _list(result['messages'], ChatMessage.fromJson));
   }
 
-  Future<ChatMessage> send(int conversationId, String text) =>
-      _write('POST', 'conversations/$conversationId/messages/', text);
+  Future<ChatMessage> send(int conversationId, String text, {String? itemId}) =>
+      _write(
+        'POST',
+        'conversations/$conversationId/messages/',
+        text,
+        itemId: itemId,
+      );
+
+  Future<void> hide(int messageId) async {
+    await _request('POST', 'messages/$messageId/hide/');
+  }
 
   Future<ChatMessage> edit(int messageId, String text) =>
       _write('PATCH', 'messages/$messageId/', text);
@@ -75,8 +84,17 @@ class ChatService {
     return _decode(() => ChatMessage.fromJson(_object(result['chat_message'])));
   }
 
-  Future<ChatMessage> _write(String method, String path, String text) async {
-    final result = await _request(method, path, body: {'text': text.trim()});
+  Future<ChatMessage> _write(
+    String method,
+    String path,
+    String text, {
+    String? itemId,
+  }) async {
+    final result = await _request(
+      method,
+      path,
+      body: {'text': text.trim(), 'item_id': ?itemId},
+    );
     return _decode(() => ChatMessage.fromJson(_object(result['chat_message'])));
   }
 

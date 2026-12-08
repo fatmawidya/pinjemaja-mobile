@@ -1,3 +1,5 @@
+import 'package:provider/provider.dart';
+import 'package:pinjem_aja_mobile/features/chat/providers/chat_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:pinjem_aja_mobile/features/transaction/screens/transaction_tab_screen.dart';
 import 'package:pinjem_aja_mobile/features/search/screens/search_screen.dart';
@@ -40,6 +42,7 @@ class _MyHomePageState extends State<MyHomePage> {
     // The Flutter framework has been optimized to make rerunning build methods
     // fast, so that you can just rebuild anything that needs updating rather
     // than having to individually change instances of widgets.
+    final unreadPeople = context.watch<ChatInboxProvider>().unreadPeopleCount;
     return Scaffold(
       body: _pages[_index],
 
@@ -47,28 +50,36 @@ class _MyHomePageState extends State<MyHomePage> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.inventory_2_outlined),
             selectedIcon: Icon(Icons.inventory_2),
             label: 'Item',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.search),
             selectedIcon: Icon(Icons.search),
             label: 'Search',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.swap_horiz),
             selectedIcon: Icon(Icons.swap_horiz),
             label: 'Transaction',
           ),
           NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline),
-            selectedIcon: Icon(Icons.chat_bubble),
+            icon: Badge(
+              isLabelVisible: unreadPeople > 0,
+              label: Text(unreadPeople > 99 ? '99+' : '$unreadPeople'),
+              child: const Icon(Icons.chat_bubble_outline),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: unreadPeople > 0,
+              label: Text(unreadPeople > 99 ? '99+' : '$unreadPeople'),
+              child: const Icon(Icons.chat_bubble),
+            ),
             label: 'Chat',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: 'Profile',
