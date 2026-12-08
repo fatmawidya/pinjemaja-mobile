@@ -112,6 +112,13 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 | `DELETE` | `/api/items/<uuid:id>/` | Ya | Hapus barang milik sendiri |
 | `DELETE` | `/api/items/<uuid:id>/images/<int:image_id>/` | Ya | Hapus satu foto dari barang milik sendiri |
 
+> **Catatan format respons modul `item`:**
+> - Endpoint daftar (`GET /api/items/`, `GET /api/items/my/`): mengembalikan `{"status": true, "count": <int>, "items": [...]}` (memakai key `items`, bukan `data`).
+> - Endpoint detail/tambah/ubah (`GET /api/items/<uuid:id>/`, `POST /api/items/`, `PUT`/`PATCH /api/items/<uuid:id>/`): mengembalikan `{"status": true, "message": "...", "item": {...}}` (memakai key `item`, bukan `data`).
+> - Endpoint hapus (`DELETE /api/items/<uuid:id>/`, `DELETE /api/items/<uuid:id>/images/<int:image_id>/`): mengembalikan `{"status": true, "message": "..."}`.
+> - Respons error: `{"status": false, "message": "...", "code": "...", "errors": {...}}` (`code` dan `errors` opsional, misalnya `payment_info_required` atau `item_locked`).
+> - Autentikasi memakai header `Authorization: Token <token>` dari `TokenStore.authHeaders`.
+
 ### 3. Pencarian & Filter (`search` — Joceline)
 | Method | Endpoint | Auth | Keterangan |
 |--------|----------|------|------------|
