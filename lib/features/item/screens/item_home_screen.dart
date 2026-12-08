@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:pinjem_aja_mobile/features/item/models/item.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_detail_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/screens/item_list_screen.dart';
-import 'package:pinjem_aja_mobile/features/item/screens/my_items_screen.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_auth_helper.dart';
 import 'package:pinjem_aja_mobile/features/item/services/item_service.dart';
 import 'package:pinjem_aja_mobile/features/item/widgets/item_card.dart';
@@ -80,14 +79,6 @@ class _ItemHomeScreenState extends State<ItemHomeScreen> {
           initialCategory: initialCategory,
         ),
       ),
-    ).then((_) {
-      if (mounted) _load();
-    });
-  }
-
-  void _openMyItems() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => MyItemsScreen(service: _service)),
     ).then((_) {
       if (mounted) _load();
     });
@@ -213,16 +204,6 @@ class _ItemHomeScreenState extends State<ItemHomeScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'Etalase Barang Saya',
-            onPressed: _openMyItems,
-            icon: const Icon(
-              Icons.storefront_outlined,
-              color: AppColors.white,
-              size: 22,
-            ),
-          ),
         ],
       ),
     );
@@ -287,7 +268,7 @@ class _ItemHomeScreenState extends State<ItemHomeScreen> {
   }
 
   Widget _buildHighlightPills() {
-    const labels = ['Hemat Biaya', 'Bebas Ribet', 'Transaksi Aman'];
+    const labels = ['Hemat Biaya', 'Bebas Limbah', 'Transaksi Aman'];
     return Row(
       children: [
         for (var i = 0; i < labels.length; i++) ...[
