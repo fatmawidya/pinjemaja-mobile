@@ -138,10 +138,17 @@ Base URL produksi: `https://khanyfatul-muflikhat-pinjemaja.pws.cs.ui.ac.id`
 |--------|----------|------|------------|
 | `GET` | `/api/chat/conversations/` | Ya | Daftar percakapan (inbox) pengguna |
 | `POST` | `/api/chat/start/<uuid:item_id>/` | Ya | Mulai atau buka percakapan terkait barang tertentu |
+| `POST` | `/api/chat/start/user/<int:user_id>/` | Ya | Mulai atau buka chat umum dari profil publik, terpisah dari chat barang |
 | `GET` | `/api/chat/conversations/<int:id>/messages/` | Ya | Ambil daftar pesan dalam percakapan |
 | `POST` | `/api/chat/conversations/<int:id>/messages/` | Ya | Kirim pesan baru |
 | `PUT` / `PATCH` | `/api/chat/messages/<int:id>/` | Ya | Edit pesan milik sendiri |
 | `DELETE` | `/api/chat/messages/<int:id>/` | Ya | Hapus pesan milik sendiri |
+
+Untuk uji chat lokal, jalankan Django dengan API chat di port `8000`.
+Jalankan `flutter run -d chrome --dart-define=LOCAL=true` untuk Flutter Web
+atau `flutter run --dart-define=LOCAL=true` di emulator Android, lalu masuk
+dengan akun Django lokal. Dari detail barang, tombol **Chat Pemilik** membuka chat
+barang. **Lihat Profil → Chat Pemilik** membuka chat umum.
 
 > **Catatan:** Endpoint autentikasi sudah di-deploy dan dapat diakses dari luar jaringan. Endpoint modul lain dapat disesuaikan sebelum pengumpulan akhir; tanda ✅/🚧 di tabel menunjukkan statusnya.
 
