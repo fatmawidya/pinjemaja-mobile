@@ -233,39 +233,41 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
         _buildFilterTabs(),
         const Divider(height: 1, color: AppColors.border),
         Expanded(
-          child: FutureBuilder<List<Transaction>>(
-            future: _future!,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
+          child: _future == null
+              ? const Center(child: CircularProgressIndicator())
+              : FutureBuilder<List<Transaction>>(
+                  future: _future!,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
 
-              if (snapshot.hasError) {
-                return _buildError(snapshot.error);
-              }
+                    if (snapshot.hasError) {
+                      return _buildError(snapshot.error);
+                    }
 
-              final list = snapshot.data ?? [];
-              if (list.isEmpty) {
-                return _buildEmpty();
-              }
+                    final list = snapshot.data ?? [];
+                    if (list.isEmpty) {
+                      return _buildEmpty();
+                    }
 
-              return RefreshIndicator(
-                onRefresh: _refresh,
-                child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) => TransactionCard(
-                    transaction: list[i],
-                    isPeminjamView: widget.isPeminjamView,
-                    onTap: () => _openDetail(list[i]),
-                    onAction: _isProcessingAction
-                        ? null
-                        : (action) => _handleCardAction(list[i], action),
-                  ),
+                    return RefreshIndicator(
+                      onRefresh: _refresh,
+                      child: ListView.builder(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        itemCount: list.length,
+                        itemBuilder: (_, i) => TransactionCard(
+                          transaction: list[i],
+                          isPeminjamView: widget.isPeminjamView,
+                          onTap: () => _openDetail(list[i]),
+                          onAction: _isProcessingAction
+                              ? null
+                              : (action) => _handleCardAction(list[i], action),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
       ],
     );

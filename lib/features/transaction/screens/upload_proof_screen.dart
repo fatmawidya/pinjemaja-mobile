@@ -64,7 +64,7 @@ class _UploadProofScreenState extends State<UploadProofScreen> {
     setState(() => _isUploading = true);
     try {
       final bytes = _pickedBytes ?? await _pickedFile!.readAsBytes();
-      final mime = _pickedFile!.mimeType ?? 'image/jpeg';
+      final mime = _pickedFile!.mimeType ?? _mimeFromName(_pickedFile!.name);
 
       await api.uploadBukti(
         widget.transaksiId,
@@ -91,6 +91,18 @@ class _UploadProofScreenState extends State<UploadProofScreen> {
     } finally {
       if (mounted) setState(() => _isUploading = false);
     }
+  }
+
+  String _mimeFromName(String filename) {
+    final extension = filename.split('.').last.toLowerCase();
+    return switch (extension) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      'bmp' => 'image/bmp',
+      'jpg' || 'jpeg' => 'image/jpeg',
+      _ => 'image/jpeg',
+    };
   }
 
   // =========================================================

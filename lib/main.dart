@@ -37,10 +37,7 @@ class MyApp extends StatelessWidget {
         Provider<CookieRequest>(create: (_) => CookieRequest()),
         Provider<TokenStore>(create: (_) => TokenStore()),
         ProxyProvider<TokenStore, ApiClient>(
-          update: (_, tokenStore, _) => ApiClient(() {
-            final authorization = tokenStore.authHeaders['Authorization'];
-            return authorization?.replaceFirst('Token ', '');
-          }),
+          update: (_, tokenStore, _) => ApiClient(tokenStore),
         ),
         ChangeNotifierProvider<AuthProvider>(
           create: (context) => AuthProvider(

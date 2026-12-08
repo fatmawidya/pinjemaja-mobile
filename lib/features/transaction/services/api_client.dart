@@ -4,23 +4,19 @@ import 'package:http_parser/http_parser.dart';
 import 'package:pinjem_aja_mobile/config/api_config.dart';
 import 'package:pinjem_aja_mobile/core/services/api_guard.dart';
 import 'package:pinjem_aja_mobile/core/services/api_parser.dart';
+import 'package:pinjem_aja_mobile/core/services/token_store.dart';
 import 'package:pinjem_aja_mobile/features/transaction/models/transaction.dart';
 import 'package:pinjem_aja_mobile/features/transaction/models/action.dart';
 import 'package:pinjem_aja_mobile/features/transaction/models/transaction_request.dart';
 
 class ApiClient {
-  ApiClient(this._getToken, {String? baseUrl})
+  ApiClient(this._tokens, {String? baseUrl})
       : baseUrl = baseUrl ?? ApiConfig.baseUrl;
 
-  final String? Function() _getToken;
+  final TokenStore _tokens;
   final String baseUrl;
 
-  Map<String, String> get imageHeaders {
-    final token = _getToken();
-    return {
-      if (token != null && token.isNotEmpty) 'Authorization': 'Token $token',
-    };
-  }
+  Map<String, String> get imageHeaders => _tokens.authHeaders;
 
   String resolveMediaUrl(String url) {
     final uri = Uri.parse(url);
@@ -31,14 +27,12 @@ class ApiClient {
 
   // HEADER (token auth)
   Future<Map<String, String>> _headers({bool json = false}) async {
+    await _tokens.ensureLoaded();
     final h = <String, String>{
       'Accept': 'application/json',
       if (json) 'Content-Type': 'application/json',
     };
-    final token = _getToken();
-    if (token != null && token.isNotEmpty) {
-      h['Authorization'] = 'Token $token';
-    }
+    h.addAll(_tokens.authHeaders);
     return h;
   }
 

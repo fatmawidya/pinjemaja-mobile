@@ -344,7 +344,9 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
   }
 
   int _hitungTotal() {
-    final hari = _tanggalSelesai.difference(_tanggalMulai).inDays + 1;
+    final mulai = DateUtils.dateOnly(_tanggalMulai);
+    final selesai = DateUtils.dateOnly(_tanggalSelesai);
+    final hari = selesai.difference(mulai).inDays + 1;
     if (hari <= 0) return 0;
     final harga = int.tryParse(widget.itemHarga.split('.').first) ?? 0;
     return harga * hari;
