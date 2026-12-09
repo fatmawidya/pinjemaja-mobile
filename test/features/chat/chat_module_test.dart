@@ -1,3 +1,4 @@
+import 'package:pinjem_aja_mobile/features/chat/screens/chat_thread_screen.dart';
 import 'package:pinjem_aja_mobile/features/chat/screens/chat_sign_in.dart';
 import 'package:pinjem_aja_mobile/features/profile/services/profile_cache.dart';
 import 'package:pinjem_aja_mobile/features/chat/widgets/chat_item_card.dart';
@@ -470,7 +471,45 @@ void main() {
   });
 
   testWidgets(
-    'item detail opens sign-in for guests and links to the owner profile',
+    'opening item chat as a guest requests sign-in before creating a room',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final tokens = TokenStore();
+      final auth = AuthProvider(AuthService(tokens))
+        ..status = AuthStatus.loggedOut;
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<TokenStore>.value(value: tokens),
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () =>
+                      ChatThreadScreen.openForItem(context, 'item-id'),
+                  child: const Text('Buka chat barang'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Buka chat barang'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AuthScreen), findsOneWidget);
+      expect(find.byType(ChatThreadScreen), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(auth.status, AuthStatus.loggedOut);
+      expect(find.byType(ChatThreadScreen), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'item detail prompts guests to sign in and links to the owner profile',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final tokens = TokenStore();
@@ -505,7 +544,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Chat Pemilik'));
+      expect(find.text('Chat Pemilik'), findsNothing);
+      await tester.tap(find.text('Masuk untuk Meminjam'));
       await tester.pumpAndSettle();
       expect(find.byType(AuthScreen), findsOneWidget);
 
