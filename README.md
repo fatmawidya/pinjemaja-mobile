@@ -22,7 +22,7 @@ Proyek Akhir Semester — Pemrograman Berbasis Platform, Fasilkom UI, Gasal 2026
 | Repositori situs web Django | [pbp-kelompok-a8/PinjemAja](https://github.com/pbp-kelompok-a8/PinjemAja) |
 | Desain Figma | [PinjemAja Mobile – Figma](https://www.figma.com/design/DkVn4enZ1G8sJXer3BpGQb/PinjemAja-Mobile) *(versi web: [Wireframe-PinjemAja](https://www.figma.com/design/6dKz48JAYCguCmL9fVptaa/Wireframe-PinjemAja))* |
 | APK (Release GitHub) | [Download APK v1.0.0](https://github.com/pbp-kelompok-a8/pinjemaja-mobile/releases#release-v1.0.0) |
-| APK (Bitrise) | [Download APK dari Bitrise](https://app.bitrise.io/app/62fef1bc-0fa4-4d23-bd16-5c2d8bb0c1a7/installable-artifacts/3d7efdd47689eec4) |
+| APK (Bitrise) | [Download APK dari Bitrise](https://app.bitrise.io/app/62fef1bc-0fa4-4d23-bd16-5c2d8bb0c1a7/installable-artifacts/3d7efdd47689eec4/public-install-page/5f98a43254409d1293e237dcce83b086) |
 
 ## Deskripsi Aplikasi
 
